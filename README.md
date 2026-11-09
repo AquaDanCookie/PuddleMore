@@ -1,18 +1,29 @@
-# PuddleMore
+<p align="center">
+  <img src="PuddleMore.png" width="112" alt="PuddleMore icon">
+</p>
 
-![Python](https://emblem.xdan.cc/badge.svg?label=python&message=3.10%2B&look=connected&labelColor=%233D3D3D&color=%2399AAFF&icon=python)
-![Rust](https://emblem.xdan.cc/badge.svg?label=rust&message=stable&look=connected&labelColor=%233D3D3D&color=%2399AAFF&icon=rust)
-![Platform](https://emblem.xdan.cc/badge.svg?label=platform&message=Linux&look=connected&labelColor=%233D3D3D&color=%2399AAFF&icon=linux)
-![License](https://emblem.xdan.cc/badge.svg?label=license&message=GPL-3.0-or-later&look=connected&labelColor=%233D3D3D&color=%2399AAFF&icon=material-symbols:license)
+<h1 align="center">PuddleMore</h1>
 
-PuddleMore is a spreadsheet-style audio and video metadata editor for Linux. It
-is a puddletag fork that keeps the original PyQt6 interface and layout, adds
-PuddleMore branding, high-contrast System/Light/Dark themes, extra container
-support and a Rust metadata engine for formats mutagen does not cover.
+<p align="center">
+  A spreadsheet-style audio and video metadata editor for Linux. It is a
+  puddletag fork that keeps the original PyQt6 interface and layout, adds
+  PuddleMore branding, high-contrast System/Light/Dark themes, extra container
+  support and a Rust metadata engine for formats mutagen does not cover.
+</p>
 
-| Light theme | Dark theme |
-| --- | --- |
-| ![PuddleMore with the light theme](screenshots/PuddleMore-light.png) | ![PuddleMore with the dark theme](screenshots/PuddleMore-dark.png) |
+<p align="center">
+  <img alt="Python" src="https://emblem.xdan.cc/badge.svg?label=python&amp;message=3.10%2B&amp;look=connected&amp;labelColor=%233D3D3D&amp;color=%2399AAFF&amp;icon=python">
+  <img alt="Rust" src="https://emblem.xdan.cc/badge.svg?label=rust&amp;message=stable&amp;look=connected&amp;labelColor=%233D3D3D&amp;color=%2399AAFF&amp;icon=rust">
+  <img alt="Platform" src="https://emblem.xdan.cc/badge.svg?label=platform&amp;message=Linux&amp;look=connected&amp;labelColor=%233D3D3D&amp;color=%2399AAFF&amp;icon=linux">
+  <img alt="License" src="https://emblem.xdan.cc/badge.svg?label=license&amp;message=GPL-3.0-or-later&amp;look=connected&amp;labelColor=%233D3D3D&amp;color=%2399AAFF&amp;icon=material-symbols:license">
+</p>
+
+<p align="center">
+  <img src="screenshots/PuddleMore-light.png" alt="PuddleMore with the light theme" width="49%">
+  <img src="screenshots/PuddleMore-dark.png" alt="PuddleMore with the dark theme" width="49%">
+</p>
+
+---
 
 ## Features
 
