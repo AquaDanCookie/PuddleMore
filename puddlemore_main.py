@@ -49,6 +49,9 @@ def main():
     except Exception:
         pass
 
+    from puddlestuff import smoothscroll
+    smoothscroll.install(app)
+
     from puddlestuff.puddletag import MainWin
     from puddlestuff.puddlesettings import load_gen_settings
 

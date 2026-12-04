@@ -13,6 +13,7 @@ id3_tag = audioinfo.id3.Tag
 # own delete finds.
 id3_chunk_tags = tuple(tag for filetype, tag, name, ext in audioinfo.id3.filetypes if tag is not id3_tag)
 ape_tag = audioinfo.apev2.Tag
+rust_tag = audioinfo.rustbridge.RustTag
 
 all = ['remove_id3', 'remove_apev2']
 
@@ -43,9 +44,16 @@ def _remove_tag(f, tag):
             status['model'].deleteTag(audio=f, delete=True)
             undoable = True
             f.link(f.filepath)
+        elif isinstance(f, rust_tag) and tag in rust_tag.TAG_KINDS.get(f.filetype, ()):
+            status['model'].deleteTag(audio=f, delete=True)
+            undoable = True
         else:
             _delete[tag](f.filepath)
-    except:
+            if isinstance(f, rust_tag):
+                f.link(f.filepath)
+    except (IOError, OSError):
+        raise
+    except Exception:
         traceback.print_exc()
     return undoable
 

@@ -9,7 +9,7 @@ through the normal puddletag Tag API.
 
 The launcher `PuddleMore` runs `puddlemore_main.py` with `.venv/bin/python` (or
 `python3`) and builds the Rust helper on first use if needed. PuddleMore reports
-its own version (`0.2.0`) rather than the upstream puddletag version.
+its own version (`0.3.0`) rather than the upstream puddletag version.
 
 ## Architecture
 
@@ -18,6 +18,10 @@ its own version (`0.2.0`) rather than the upstream puddletag version.
   Mode, Extended Tags and Preferences.
 - **Themes** (`puddlestuff/theme.py`): exact high-contrast System/Light/Dark
   palettes, Fusion styling, icon recolouring and a live Appearance preview.
+- **Smooth scrolling** (`puddlestuff/smoothscroll.py`): animates mouse-wheel
+  steps one frame at a time. On fractional display scales the tag table draws
+  from cached row images (`RowImages` in `puddlestuff/tagmodel.py`) during
+  wheel scrolling and scroll bar drags.
 - **Rust bridge** (`puddlestuff/audioinfo/rustbridge.py`): routes Matroska,
   TTA, AIFF/AIFC and WAV through `rust/target/release/puddlemore`, preserving
   targeted Matroska tags and non-image attachments.
@@ -60,5 +64,6 @@ its own version (`0.2.0`) rather than the upstream puddletag version.
 - `puddlemore_main.py` - PyQt6 entry point.
 - `puddlestuff/` - puddletag UI and metadata layer.
 - `puddlestuff/theme.py` - PuddleMore themes.
+- `puddlestuff/smoothscroll.py` - mouse-wheel scrolling animation.
 - `puddlestuff/audioinfo/rustbridge.py` - Rust format adapter.
 - `rust/` - Rust engine, CLI and standalone egui UI.

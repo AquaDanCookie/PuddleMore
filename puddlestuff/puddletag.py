@@ -14,7 +14,7 @@ from . import loadshortcuts as ls
 from . import m3u, genres
 from . import mainwin
 from . import tagmodel
-from . import version_string, changeset
+from . import version_string, changeset, PROJECT_URL
 from .mainwin import funcs as mainfuncs
 from .masstag import dialogs
 from .puddleobjects import (PuddleConfig, PuddleDock, winsettings,
@@ -305,19 +305,19 @@ def create_bug_report_issue():
     if changeset:
         puddletag_version = f'{puddletag_version} ({changeset})'
     system_list = [
-        ('Puddletag', puddletag_version),
+        ('PuddleMore', puddletag_version),
         ('OS', get_os().strip()),
         ('Display Server', get_display_server().strip()),
         ('Desktop Environment', get_desktop_environment().strip()),
         *versions().items(),
     ]
 
+    system = '\n'.join(f'{name}: {value}' for name, value in system_list)
     params = urllib.parse.urlencode({
-        'template': 'bug_report.yaml',
         'labels': 'bug',
-        'system': '\n'.join(map(lambda x: f'{x[0]}: {x[1]}', system_list)),
+        'body': f'What happened:\n\n\nSteps to reproduce:\n\n\nSystem:\n```\n{system}\n```\n',
     })
-    url = f'https://github.com/puddletag/puddletag/issues/new?{params}'
+    url = f'{PROJECT_URL}/issues/new?{params}'
     QDesktopServices.openUrl(QUrl(url))
 
 
@@ -333,7 +333,7 @@ def help_menu(parent):
 
     forum_link = QAction(translate("Menus", '&GitHub project'), parent)
     connect(forum_link,
-            lambda: open_url('https://github.com/puddletag/puddletag'))
+            lambda: open_url(PROJECT_URL))
 
     issue_link = QAction(translate("Menus", '&Report a problem'), parent)
     connect(issue_link, create_bug_report_issue)

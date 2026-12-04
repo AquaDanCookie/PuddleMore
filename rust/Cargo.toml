@@ -1,6 +1,6 @@
 [package]
 name = "puddlemore"
-version = "0.1.0"
+version = "0.3.0"
 edition = "2021"
 description = "PuddleMore audio tag editor (Rust core)"
 license = "GPL-3.0-or-later"

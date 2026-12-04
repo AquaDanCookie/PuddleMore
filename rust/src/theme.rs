@@ -99,10 +99,10 @@ impl Palette {
             table_bg: rgb(0xffffff),
             table_alt_bg: rgb(0xf7f9fb),
             table_hover_bg: rgb(0xe8f0fd),
-            table_selected_bg: rgb(0x2f7ec7),
+            table_selected_bg: rgb(0x2873b8),
             table_index_bg: rgb(0xe6e9ee),
             table_index_selected_bg: rgb(0xd3dce6),
-            table_current_cell_bg: rgb(0x2f7ec7),
+            table_current_cell_bg: rgb(0x2873b8),
             border: rgb(0xc2c9d1),
             grid_line: rgb(0xdfe4ea),
             text: rgb(0x171a1e),
@@ -118,7 +118,7 @@ impl Palette {
             tooltip_text: rgb(0x171a1e),
             link: rgb(0x155d9e),
             disabled_text: rgb(0x737b85),
-            accent: rgb(0x2f7ec7),
+            accent: rgb(0x2873b8),
             accent_text: rgb(0xffffff),
         }
     }
@@ -132,10 +132,10 @@ impl Palette {
             table_bg: rgb(0x15191e),
             table_alt_bg: rgb(0x1d2228),
             table_hover_bg: rgb(0x2b3139),
-            table_selected_bg: rgb(0x2f81c7),
+            table_selected_bg: rgb(0x2a72b5),
             table_index_bg: rgb(0x242a31),
             table_index_selected_bg: rgb(0x2a3038),
-            table_current_cell_bg: rgb(0x2f81c7),
+            table_current_cell_bg: rgb(0x2a72b5),
             border: rgb(0x3c454f),
             grid_line: rgb(0x2b3139),
             text: rgb(0xeef2f6),
@@ -151,7 +151,7 @@ impl Palette {
             tooltip_text: rgb(0xeef2f6),
             link: rgb(0x74b9ff),
             disabled_text: rgb(0x8a949f),
-            accent: rgb(0x2f81c7),
+            accent: rgb(0x2a72b5),
             accent_text: rgb(0xffffff),
         }
     }

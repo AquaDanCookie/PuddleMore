@@ -1,8 +1,11 @@
 import html
+import math
 import os
+import shlex
 import sys
 import threading
 import time
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from contextlib import contextmanager
 from copy import copy, deepcopy
@@ -13,11 +16,11 @@ from typing import Dict
 from send2trash import send2trash
 
 from PyQt6.QtCore import QAbstractTableModel, QEvent, QItemSelection, QItemSelectionModel, QItemSelectionRange, \
-    QMetaObject, QMimeData, QModelIndex, QPoint, QUrl, Qt, pyqtSignal, pyqtSlot, Q_ARG
-from PyQt6.QtGui import QAction, QColor, QFont, QDrag, QPalette
+    QMetaObject, QMimeData, QModelIndex, QObject, QPoint, QPointF, QRect, QTimer, QUrl, Qt, pyqtSignal, pyqtSlot, Q_ARG
+from PyQt6.QtGui import QAction, QColor, QFont, QDrag, QImage, QPainter, QPaintEvent, QPalette, QRegion, QTransform
 from PyQt6.QtWidgets import QAbstractItemDelegate, QAbstractItemView, QApplication, QDialog, QGridLayout, QGroupBox, \
-    QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QStyledItemDelegate, QTableView, \
-    QVBoxLayout
+    QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QStyledItemDelegate, \
+    QStyleOptionViewItem, QTableView, QVBoxLayout
 
 from . import audioinfo
 from .audioinfo import (PATH, FILENAME, DIRPATH, FILETAGS, READONLY, INFOTAGS, DIRNAME,
@@ -729,26 +732,47 @@ class TagModel(QAbstractTableModel):
                 return tooltip
             return val
         elif role == Qt.ItemDataRole.BackgroundRole:
-            audio = self.taginfo[row]
-            if audio.color:
-                return audio.color
-            elif self.previewMode and audio.preview:
-                return self.previewBackground
+            return self._background(self.taginfo[row])
         elif role == Qt.ItemDataRole.FontRole:
 
             field = self.headerdata[index.column()][1]
             f = QFont()
             if f.pointSize() != self.fontSize:
                 f.setPointSize(self.fontSize)
-            audio = self.taginfo[row]
-            if field in audio.preview:
-                real = audio.realvalue(field, '')
-                if self._toString(audio[field]) != self._toString(real):
-                    f.setBold(True)
-                else:
-                    f.setItalic(True)
+            style = self._previewStyle(self.taginfo[row], field)
+            if style == 'bold':
+                f.setBold(True)
+            elif style == 'italic':
+                f.setItalic(True)
             return f
         return None
+
+    def _background(self, audio):
+        if audio.color:
+            return audio.color
+        if self.previewMode and audio.preview:
+            return self.previewBackground
+        return None
+
+    def _previewStyle(self, audio, field):
+        """'bold' for a preview that changes the field, 'italic' for one that doesn't."""
+        if field not in audio.preview:
+            return None
+        real = audio.realvalue(field, '')
+        return 'bold' if self._toString(audio[field]) != self._toString(real) else 'italic'
+
+    def cellAppearance(self, row, column):
+        """Everything data() contributes to how a cell is drawn, as a hashable value."""
+        audio = self.taginfo[row]
+        field = self.headerdata[column][1]
+        try:
+            text = self._toString(audio[field])
+        except (KeyError, IndexError):
+            text = None
+        background = self._background(audio)
+        if background is not None:
+            background = QColor(background).rgba()
+        return text, background, self._previewStyle(audio, field), self.fontSize
 
     def deleteTag(self, row=None, audio=None, delete=True):
         if row is not None:
@@ -769,11 +793,15 @@ class TagModel(QAbstractTableModel):
     def dropMimeData(self, data, action, row, column, parent=QModelIndex()):
         return True
 
+    # Built once: combining enum flags in Python on every call showed up in paint time.
+    CELL_FLAGS = (Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled |
+                  Qt.ItemFlag.ItemNeverHasChildren | Qt.ItemFlag.ItemIsEditable |
+                  Qt.ItemFlag.ItemIsDropEnabled)
+
     def flags(self, index):
         if not index.isValid():
             return Qt.ItemFlag.ItemIsEnabled
-        return Qt.ItemFlag(QAbstractTableModel.flags(self, index) |
-                            Qt.ItemFlag.ItemIsEditable | Qt.ItemFlag.ItemIsDropEnabled)
+        return self.CELL_FLAGS
 
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
         if role == Qt.ItemDataRole.TextAlignmentRole:
@@ -1309,6 +1337,57 @@ class TagModel(QAbstractTableModel):
 
 
 class TagDelegate(QStyledItemDelegate):
+    # Cell images kept for gliding, about three screens of a large window.
+    CACHED_CELLS = 1500
+
+    def __init__(self, parent=None):
+        QStyledItemDelegate.__init__(self, parent)
+        self.gliding = False
+        self._font = ''
+        self._cells = OrderedDict()
+
+    def startGliding(self, font):
+        # The table font is read once here: QFont.key() on every cell is slow.
+        self._font = font.key()
+        self.gliding = True
+
+    def paint(self, painter, option, index):
+        if self.gliding:
+            self._paintCached(painter, option, index)
+        else:
+            QStyledItemDelegate.paint(self, painter, option, index)
+
+    def _paintCached(self, painter, option, index):
+        """Copies a stored image of the cell.
+
+        A fractionally scaled screen redraws the whole table on every scroll
+        step, and laying out each cell's text again is too slow for that.
+        """
+        rect = option.rect
+        device = painter.deviceTransform()
+        scale = device.m11()
+        key = (index.model().cellAppearance(index.row(), index.column()),
+               rect.width(), rect.height(), scale, option.state.value,
+               option.features.value, self._font, option.palette.cacheKey())
+        image = self._cells.get(key)
+        if image is None:
+            image = QImage(math.ceil(rect.width() * scale), math.ceil(rect.height() * scale),
+                           QImage.Format.Format_ARGB32_Premultiplied)
+            image.setDevicePixelRatio(scale)
+            image.fill(Qt.GlobalColor.transparent)
+            cell = QStyleOptionViewItem(option)
+            cell.rect = QRect(0, 0, rect.width(), rect.height())
+            target = QPainter(image)
+            QStyledItemDelegate.paint(self, target, cell, index)
+            target.end()
+            self._cells[key] = image
+            if len(self._cells) > self.CACHED_CELLS:
+                self._cells.popitem(last=False)
+        # Land on whole device pixels so the image is copied, not resampled.
+        x = (round(rect.x() * scale + device.dx()) - device.dx()) / scale
+        y = (round(rect.y() * scale + device.dy()) - device.dy()) / scale
+        painter.drawImage(QPointF(x, y), image)
+
     def createEditor(self, parent, option, index):
         # logging.debug('Creating editor')
         editor = QLineEdit(parent)
@@ -1380,16 +1459,188 @@ class TableHeader(QHeaderView):
         self.win.headerChanged.connect(self.headerChanged)
 
 
+class RowImages(QObject):
+    """Row images a gliding table copies instead of redrawing every cell.
+
+    A fractionally scaled screen can't shift the last frame, so Qt redraws it all.
+    """
+
+    def __init__(self, viewport, header, offset):
+        """header lays out the rows; offset() returns the sideways scroll."""
+        QObject.__init__(self, viewport)
+        self.viewport = viewport
+        self.header = header
+        self.offset = offset
+        self.rendering = False
+        self.live = False
+        # Set for the full repaint that ends a glide, which changes nothing.
+        self.settling = False
+        self.images = OrderedDict()
+        self.key = None
+        # Hover highlights change without a signal, so start over on them.
+        viewport.installEventFilter(self)
+
+    def close(self):
+        self.viewport.removeEventFilter(self)
+        self.images.clear()
+        self.setParent(None)
+
+    def eventFilter(self, obj, event):
+        if event.type() in (QEvent.Type.HoverMove, QEvent.Type.HoverEnter,
+                            QEvent.Type.HoverLeave, QEvent.Type.Leave):
+            self.images.clear()
+        return False
+
+    def clear(self, *args):
+        self.images.clear()
+
+    def forget(self, region):
+        """Drops the images of rows that region touches."""
+        if not self.images:
+            return
+        header, width = self.header, self.viewport.width()
+        for row in list(self.images):
+            rect = QRect(0, header.sectionViewportPosition(row), width, header.sectionSize(row))
+            if region.intersects(rect):
+                del self.images[row]
+
+    def paintNative(self, event, native):
+        """Paints with Qt and forgets the rows it repaints, which changed."""
+        native(event)
+        if self.rendering:
+            return
+        if self.settling:
+            self.settling = False
+        else:
+            self.forget(event.region())
+
+    def _key(self):
+        # What changes how rows look without a model or selection signal.
+        viewport = self.viewport
+        view = viewport.parentWidget()
+        table = (view.showGrid(), view.gridStyle(), view.alternatingRowColors()) \
+            if isinstance(view, QTableView) else None
+        return (viewport.width(), viewport.devicePixelRatioF(), self.offset(),
+                viewport.mapTo(viewport.window(), QPoint(0, 0)), viewport.palette().cacheKey(),
+                viewport.font().key(), view.isActiveWindow(), view.hasFocus(), table)
+
+    def sync(self):
+        """Forgets every image if the view's look or place changed since."""
+        key = self._key()
+        if key != self.key:
+            self.images.clear()
+            self.key = key
+        return self.viewport.isVisible()
+
+    def missing(self, rows):
+        return [row for row in rows if row not in self.images]
+
+    def capture(self, rows):
+        """Renders adjacent rows, in view with a pixel to spare, in one pass.
+
+        Images share a grid laid over the whole list, so they tile at any offset.
+        """
+        viewport, header = self.viewport, self.header
+        scale = viewport.devicePixelRatioF()
+        width = viewport.width()
+        start = header.sectionPosition(rows[0])
+        end = header.sectionPosition(rows[-1]) + header.sectionSize(rows[-1])
+        top = round(start * scale)
+        if round(end * scale) <= top:
+            return
+        # Rows are opaque, so drawing one is a plain copy, not a blend.
+        block = QImage(math.ceil(width * scale), round(end * scale) - top, QImage.Format.Format_RGB32)
+        block.setDevicePixelRatio(scale)
+        corner = viewport.mapTo(viewport.window(), QPoint(0, 0))
+        # A pixel to spare on each side, except past the ends of the list.
+        shown = header.sectionViewportPosition(rows[0])
+        area = QRect(0, shown - 1, width, end - start + 2).intersected(viewport.rect())
+        painter = QPainter(block)
+        # render() puts the area's corner at the origin; shift the rows onto the grid.
+        painter.translate((corner.x() * scale - round(corner.x() * scale)) / scale,
+                          (start * scale - top) / scale - (shown - area.top()))
+        self.rendering = True
+        try:
+            viewport.render(painter, QPoint(0, 0), QRegion(area))
+        finally:
+            self.rendering = False
+            painter.end()
+        # Drawn later in device pixels, one image pixel to one screen pixel.
+        block.setDevicePixelRatio(1.0)
+        for row in rows:
+            position = header.sectionPosition(row)
+            row_top = round(position * scale)
+            row_height = round((position + header.sectionSize(row)) * scale) - row_top
+            if row_height > 0:
+                self.images[row] = block.copy(0, row_top - top, block.width(), row_height)
+
+    def trim(self, keep):
+        """Drops the oldest images beyond keep."""
+        while len(self.images) > keep:
+            self.images.popitem(last=False)
+
+    def paint(self, event, native):
+        """Draws event's region from row images, and the rest with native(event)."""
+        if self.rendering or self._key() != self.key:
+            native(event)
+            return
+        viewport, header, images = self.viewport, self.header, self.images
+        region = event.region()
+        # Scrolling repaints the whole view, so a partial repaint means a change.
+        if not (QRegion(viewport.rect()) - region).isEmpty():
+            self.forget(region)
+        rest = QRegion(region)
+        painter = QPainter(viewport)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+        device = painter.deviceTransform()
+        scale = viewport.devicePixelRatioF()
+        # Whole device pixels only: a fractional transform makes Qt resample.
+        origin_x, origin_y = round(device.dx()), round(device.dy())
+        painter.setWorldTransform(QTransform(1 / scale, 0, 0, 1 / scale,
+                                             (origin_x - device.dx()) / scale,
+                                             (origin_y - device.dy()) / scale))
+        list_top = round(device.dy() - header.offset() * scale) - origin_y
+        height = viewport.height()
+        visual = max(header.visualIndexAt(0), 0)
+        count = header.count()
+        while visual < count:
+            row = header.logicalIndex(visual)
+            visual += 1
+            if header.isSectionHidden(row):
+                continue
+            top = header.sectionViewportPosition(row)
+            if top >= height:
+                break
+            image = images.get(row)
+            if image is None:
+                continue
+            images.move_to_end(row)
+            painter.drawImage(QPoint(0, list_top + round(header.sectionPosition(row) * scale)), image)
+            rest -= QRegion(0, top, viewport.width(), header.sectionSize(row))
+        painter.end()
+        if not rest.isEmpty():
+            native(QPaintEvent(rest))
+
+
 class VerticalHeader(QHeaderView):
     def __init__(self, orientation, parent=None):
         QHeaderView.__init__(self, orientation, parent)
         self.setDefaultSectionSize(self.minimumSectionSize() + 3)
         self.setMinimumSectionSize(1)
+        self.rowImages = None
 
         self.sectionResized.connect(self._resize)
 
     def _resize(self, row, oldsize, newsize):
         self.setDefaultSectionSize(newsize)
+
+    def paintEvent(self, event):
+        if self.rowImages is None:
+            QHeaderView.paintEvent(self, event)
+        elif not self.rowImages.live:
+            self.rowImages.paintNative(event, partial(QHeaderView.paintEvent, self))
+        else:
+            self.rowImages.paint(event, partial(QHeaderView.paintEvent, self))
 
 
 class TagTable(QTableView):
@@ -1465,6 +1716,22 @@ class TagTable(QTableView):
         self.closeEditor = self._closeEditor
         delegate = TagDelegate(self)
         self.setItemDelegate(delegate)
+        self._glideEnd = QTimer(self)
+        self._glideEnd.setSingleShot(True)
+        # Longer than the gap between wheel notches.
+        self._glideEnd.setInterval(250)
+        self._glideEnd.timeout.connect(self._endGlide)
+        # Row images reused while a wheel glide moves the table, and kept a
+        # little after it so the next wheel turn starts without a render.
+        self._rowImages = []
+        self._rowWatch = []
+        self._rowImagesExpire = QTimer(self)
+        self._rowImagesExpire.setSingleShot(True)
+        self._rowImagesExpire.setInterval(5000)
+        self._rowImagesExpire.timeout.connect(self._stopRowImages)
+        # Dragging the scroll bar handle redraws as often as wheel scrolling.
+        self.verticalScrollBar().sliderPressed.connect(lambda: self.setGliding(True))
+        self.verticalScrollBar().sliderReleased.connect(lambda: self.setGliding(False))
 
         self.subFolders = False
 
@@ -1574,7 +1841,10 @@ class TagTable(QTableView):
             self.autoresize = d['Automatically resize columns to contents']
             self.model().saveModification = d[
                 '&Preserve file modification times (if supported)']
-            self.playcommand = d['Program to &play files with:'].split(' ')
+            try:
+                self.playcommand = shlex.split(d['Program to &play files with:'])
+            except ValueError:
+                self.playcommand = d['Program to &play files with:'].split()
             self.model().showToolTip = d['Show tooltips in file-view:']
 
     def applyFilter(self, pattern=None, matchcase=True):
@@ -2171,14 +2441,28 @@ class TagTable(QTableView):
         self.restoreSelection()
         self._select = True
 
+    @staticmethod
+    def _writePlayQueue(files):
+        from .constants import SAVEDIR
+        os.makedirs(SAVEDIR, exist_ok=True)
+        queue = path.join(SAVEDIR, 'play-queue.m3u')
+        with open(queue, 'w', encoding='utf-8') as fo:
+            fo.write('#EXTM3U\n')
+            fo.writelines(f + '\n' for f in files)
+        return queue
+
     def playFiles(self):
         """Play the selected files using the player specified in self.playcommand"""
         if not self.selectedRows: return
         if hasattr(self, "playcommand"):
 
             li = list(map(encode_fn, self.playcommand))
+            files = [z.filepath for z in self.selectedTags]
 
-            li.extend([z.filepath for z in self.selectedTags])
+            # xdg-open takes exactly one target, so hand it a playlist.
+            if len(files) > 1 and li and path.basename(li[0]) == 'xdg-open':
+                files = [self._writePlayQueue(files)]
+            li.extend(files)
 
             try:
                 Popen(li)
@@ -2623,6 +2907,149 @@ class TagTable(QTableView):
         """Guess"""
         QTableView.sortByColumn(self, column, order)
         self.restoreSelection()
+
+    def setGliding(self, gliding):
+        """Called as a wheel glide or a scroll bar drag starts and stops."""
+        if gliding:
+            self._glideEnd.stop()
+            # At whole-number scales Qt shifts the old frame, so nothing needs caching.
+            if not self.viewport().devicePixelRatioF().is_integer():
+                self.itemDelegate().startGliding(self.font())
+                self._rowImagesExpire.stop()
+                if not self._rowImages:
+                    self._startRowImages()
+                for images in self._rowImages:
+                    images.live = True
+                    images.settling = False
+                self._captureRows()
+        else:
+            self._glideEnd.start()
+
+    def _endGlide(self):
+        if self.verticalScrollBar().isSliderDown():
+            # A wheel glide ended under a drag; the release ends this instead.
+            return
+        if self.itemDelegate().gliding:
+            self.itemDelegate().gliding = False
+            # Back to Qt's exact drawing; the images wait for the next wheel turn.
+            for images in self._rowImages:
+                images.live = False
+                images.settling = True
+                images.viewport.update()
+            self._rowImagesExpire.start()
+
+    def _startRowImages(self):
+        self._rowImages = [RowImages(self.viewport(), self.verticalHeader(),
+                                     self.horizontalScrollBar().value)]
+        header = self.verticalHeader()
+        if isinstance(header, VerticalHeader) and header.isVisible():
+            header.rowImages = RowImages(header.viewport(), header, lambda: 0)
+            self._rowImages.append(header.rowImages)
+        # Anything that changes how a row looks makes the stored images stale.
+        model, selection, columns = self.model(), self.selectionModel(), self.horizontalHeader()
+        for signal in (model.dataChanged, model.layoutChanged, model.modelReset,
+                       model.rowsInserted, model.rowsRemoved, model.rowsMoved,
+                       model.columnsInserted, model.columnsRemoved, model.headerDataChanged,
+                       model.fileChanged, model.sorted, model.previewModeChanged,
+                       model.enableUndo, model.dirsmoved,
+                       selection.selectionChanged, selection.currentChanged,
+                       columns.sectionResized, columns.sectionMoved,
+                       self.verticalHeader().sectionResized):
+            self._rowWatch.append((signal, signal.connect(self._dropRowImages)))
+
+    def _stopRowImages(self):
+        self._rowImagesExpire.stop()
+        for signal, connection in self._rowWatch:
+            try:
+                signal.disconnect(connection)
+            except TypeError:
+                pass
+        self._rowWatch = []
+        for images in self._rowImages:
+            images.close()
+        self._rowImages = []
+        header = self.verticalHeader()
+        if isinstance(header, VerticalHeader):
+            header.rowImages = None
+            header.viewport().update()
+
+    def _dropRowImages(self, *args):
+        for images in self._rowImages:
+            images.clear()
+
+    # Rows stored beyond each edge, so a row is ready before it scrolls in.
+    ROWS_AHEAD = 3
+
+    def _captureRows(self):
+        """Stores images of the rows in view and a few beyond each edge."""
+        helpers = [images for images in self._rowImages if images.sync()]
+        if not helpers:
+            return
+        header = self.verticalHeader()
+        height = self.viewport().height()
+        first = header.visualIndexAt(0)
+        if first < 0:
+            return
+        last = header.visualIndexAt(height - 1)
+        if last < 0:
+            last = header.count() - 1
+        rows = [header.logicalIndex(v) for v in
+                range(max(first - self.ROWS_AHEAD, 0), min(last + self.ROWS_AHEAD, header.count() - 1) + 1)]
+        rows = [row for row in rows if not header.isSectionHidden(row)]
+        wanted = set(row for images in helpers for row in images.missing(rows))
+        # Rows past an edge are rendered by shifting the list for a moment;
+        # nothing reaches the screen meanwhile.
+        runs, run = [], []
+        for row in rows:
+            if row in wanted:
+                end = header.sectionPosition(row) + header.sectionSize(row)
+                if run and end - header.sectionPosition(run[0]) + 2 > height:
+                    runs.append(run)
+                    run = []
+                if header.sectionSize(row) + 2 <= height:
+                    run.append(row)
+            elif run:
+                runs.append(run)
+                run = []
+        if run:
+            runs.append(run)
+        if runs:
+            offset = header.offset()
+            try:
+                for run in runs:
+                    start = header.sectionPosition(run[0])
+                    end = header.sectionPosition(run[-1]) + header.sectionSize(run[-1])
+                    shown = header.offset()
+                    if start - shown < 1:
+                        shown = start - 1
+                    elif end - shown > height - 1:
+                        shown = end + 1 - height
+                    # Past either end of the list Qt draws nothing at all.
+                    shown = max(0, min(shown, header.length() - height))
+                    if start < shown or end > shown + height:
+                        continue
+                    if shown != header.offset():
+                        header.setOffset(shown)
+                    for images in helpers:
+                        images.capture(run)
+            finally:
+                if header.offset() != offset:
+                    header.setOffset(offset)
+        for images in helpers:
+            images.trim(2 * len(rows) + 8)
+
+    def scrollContentsBy(self, dx, dy):
+        QTableView.scrollContentsBy(self, dx, dy)
+        if self._rowImages and self._rowImages[0].live and dy:
+            self._captureRows()
+
+    def paintEvent(self, event):
+        if not self._rowImages:
+            QTableView.paintEvent(self, event)
+        elif self._rowImages[0].live:
+            self._rowImages[0].paint(event, partial(QTableView.paintEvent, self))
+        else:
+            self._rowImages[0].paintNative(event, partial(QTableView.paintEvent, self))
 
     def wheelEvent(self, e):
         h = self.horizontalScrollBar()

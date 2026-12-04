@@ -8,7 +8,7 @@ from importlib import import_module
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
-from .. import version_string
+from .. import version_string, PROJECT_URL
 from ..util import translate
 
 
@@ -37,8 +37,7 @@ class _SignalObject(QObject):
 
 status_obj = _SignalObject()
 # MusicBrainz asks for "Application name/<version> ( contact-url )".
-DEFAULT_USERAGENT = ('puddletag/' + version_string +
-                     ' ( https://github.com/puddletag/puddletag )')
+DEFAULT_USERAGENT = 'PuddleMore/%s ( %s )' % (version_string, PROJECT_URL)
 useragent = DEFAULT_USERAGENT
 # Seconds a request waits for the server before it gives up.
 TIMEOUT = 30

@@ -648,6 +648,17 @@ class AppearanceSettings(QWidget):
         self.preview.setLayout(preview_layout)
         layout.addWidget(self.preview)
         layout.addWidget(QLabel("Theme changes are applied when you press OK."))
+
+        from . import smoothscroll
+        self._smoothscroll = smoothscroll
+        layout.addSpacing(12)
+        layout.addWidget(QLabel("<b>Scrolling</b>"))
+        self.smooth = QCheckBox("&Smooth scrolling")
+        self.smooth.setToolTip(
+            "Ease the mouse wheel through lists, tables and dialogs instead "
+            "of jumping a few rows at a time.")
+        self.smooth.setChecked(smoothscroll.load_enabled())
+        layout.addWidget(self.smooth)
         layout.addStretch()
         self.setLayout(layout)
 
@@ -666,6 +677,7 @@ class AppearanceSettings(QWidget):
                 palette.color(QPalette.ColorRole.HighlightedText).name()))
 
     def applySettings(self, control=None):
+        self._smoothscroll.set_enabled(self.smooth.isChecked())
         choice = self.combo.currentData() or self._theme.SYSTEM
         self._theme.save_theme(choice)
         self._theme.apply_theme(QApplication.instance(), choice)

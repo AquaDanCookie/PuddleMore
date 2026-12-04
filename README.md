@@ -1,14 +1,15 @@
 <p align="center">
-  <img src="PuddleMore.png" width="112" alt="PuddleMore icon">
+  <img src="PuddleMore.png?v=1" width="112" alt="PuddleMore icon">
 </p>
 
 <h1 align="center">PuddleMore</h1>
 
 <p align="center">
   A spreadsheet-style audio and video metadata editor for Linux. It is a
-  puddletag fork that keeps the original PyQt6 interface and layout, adds
-  PuddleMore branding, high-contrast System/Light/Dark themes, extra container
-  support and a Rust metadata engine for formats mutagen does not cover.
+  puddletag fork that keeps the original PyQt6 layout and adds a high-contrast
+  dark theme, extra container support and a Rust metadata engine for formats
+  mutagen does not cover. A light theme and a follow-system option are in
+  Preferences.
 </p>
 
 <p align="center">
@@ -19,8 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="screenshots/PuddleMore-light.png" alt="PuddleMore with the light theme" width="49%">
-  <img src="screenshots/PuddleMore-dark.png" alt="PuddleMore with the dark theme" width="49%">
+  <img src="screenshots/PuddleMore-dark.png?v=2" alt="PuddleMore main window with the dark theme">
 </p>
 
 ---
@@ -29,7 +29,12 @@
 
 - Original puddletag spreadsheet UI with the Tag Panel, Artwork, Filesystem,
   Filter, Logs, Stored Tags, Actions, Functions, Preview Mode and Extended Tags.
-- High-contrast System, Light and Dark themes under Preferences → Appearance.
+- A high-contrast dark theme. Light and System themes are under
+  Preferences → Appearance.
+- Smooth mouse-wheel scrolling in lists, tables and dialogs. You can turn it
+  off under Preferences → Appearance.
+- On fractionally scaled screens the file list reuses drawn rows while you
+  scroll or drag its scroll bar, so it keeps up with the movement.
 - Matroska/WebM/MKA support for Segment Info `Title`, global and targeted tags,
   attachments and cover art.
 - TTA APEv2, native AIFF/AIFC text chunks, WAV/WAVE, MP1/MP2, M4B, OGA and
@@ -134,6 +139,7 @@ PuddleMore/
 ├── puddlemore_main.py          PyQt6 entry point
 ├── puddlestuff/                puddletag UI and metadata layer
 │   ├── theme.py                System, Light and Dark palettes
+│   ├── smoothscroll.py         mouse-wheel scrolling animation
 │   └── audioinfo/rustbridge.py Rust format adapter
 ├── rust/                       Rust engine, CLI and standalone egui UI
 ├── requirements.txt

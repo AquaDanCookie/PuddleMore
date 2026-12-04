@@ -781,6 +781,21 @@ class CaselessDict(dict):
     def has_key(self, key):
         return key.lower() in self._keys
 
+    _missing = object()
+
+    def pop(self, key, default=_missing):
+        if key in self:
+            value = self[key]
+            del self[key]
+            return value
+        if default is self._missing:
+            raise KeyError(key)
+        return default
+
+    def clear(self):
+        dict.clear(self)
+        self._keys.clear()
+
     def update(self, other):
         for k, v in other.items():
             self[k] = v

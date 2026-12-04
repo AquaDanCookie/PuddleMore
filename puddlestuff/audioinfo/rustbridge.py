@@ -5,6 +5,7 @@ The puddletag UI can read and write formats that mutagen does not cover
 Rust binary. The adapter keeps the normal puddletag Tag API, so the rest of
 the UI is unchanged.
 """
+import errno
 import json
 import os
 import shutil
@@ -47,12 +48,16 @@ def binary():
 def _read(path):
     exe = binary()
     if not exe:
-        raise IOError('PuddleMore Rust engine not found')
-    output = subprocess.check_output(
-        [exe, '--print', '--json', path], text=True, errors='replace')
-    rows = json.loads(output)
-    if not rows:
-        raise IOError('no metadata returned')
+        raise OSError(errno.ENOENT, 'PuddleMore Rust engine not found', path)
+    result = subprocess.run([exe, '--print', '--json', path],
+                            capture_output=True, text=True, errors='replace')
+    try:
+        rows = json.loads(result.stdout) if result.stdout.strip() else []
+    except ValueError:
+        rows = []
+    if not rows or rows[0].get('error'):
+        message = (rows[0].get('error') if rows else '') or result.stderr.strip()
+        raise OSError(errno.EIO, message or 'no metadata returned', path)
     return rows[0].get('tags', {})
 
 
@@ -66,6 +71,12 @@ class RustTag(MockTag):
     mapping = {}
     revmapping = {}
     IMAGETAGS = ()
+    # Tag Tools removals that mean "this file's tag" for each format.
+    TAG_KINDS = {
+        'WAV': ('ID3', 'ID3v2'),
+        'AIFF': ('ID3', 'ID3v2'),
+        'TrueAudio': ('APEv2',),
+    }
 
     def __init__(self, filename=None):
         self.__tags = CaselessDict()
@@ -74,6 +85,20 @@ class RustTag(MockTag):
         ext = os.path.splitext(str(filename))[1][1:].lower() if filename else ''
         self.filetype = FORMATS.get(ext, 'Audio')
         MockTag.__init__(self, filename)
+
+    @staticmethod
+    def score(filename, fileobj, header):
+        # The engine picks its reader by extension, so content sniffing
+        # (open_tag's fallback for unknown extensions) must never choose it.
+        return 0
+
+    @property
+    def filepath(self):
+        return MockTag.get_filepath(self)
+
+    @filepath.setter
+    def filepath(self, val):
+        self.__tags.update(MockTag.set_filepath(self, val))
 
     @property
     def images(self):
@@ -108,7 +133,8 @@ class RustTag(MockTag):
                 setattr(self, fn_hash[key], value)
             return
         if isempty(value):
-            self.__tags.pop(key, None)
+            if key in self.__tags:
+                del self.__tags[key]
             return
         if isinstance(value, str):
             value = [value]
@@ -117,8 +143,8 @@ class RustTag(MockTag):
     def __delitem__(self, key):
         if key == '__image':
             self.images = []
-        else:
-            self.__tags.pop(key, None)
+        elif key in self.__tags:
+            del self.__tags[key]
 
     def keys(self):
         return list(self.__tags.keys())
@@ -145,8 +171,16 @@ class RustTag(MockTag):
     def save(self):
         exe = binary()
         if not exe:
-            raise IOError('PuddleMore Rust engine not found')
+            raise OSError(errno.ENOENT, 'PuddleMore Rust engine not found',
+                          self.filepath)
         fields = usertags(self.__tags)
+        if not fields and not self.__original:
+            return True
+        ext = os.path.splitext(self.filepath)[1][1:].lower()
+        if ext not in FORMATS:
+            # The engine picks its reader from the extension alone.
+            raise OSError(errno.EINVAL, '%s files keep their tags only with '
+                          'their own extension' % self.filetype, self.filepath)
         args = [exe]
         for key, values in fields.items():
             joined = '\\\\'.join(str(v) for v in values)
@@ -155,10 +189,18 @@ class RustTag(MockTag):
             if key not in fields:
                 args.extend(['--set', '%s=' % key])
         args.append(self.filepath)
-        subprocess.run(args, check=True, stdout=subprocess.DEVNULL,
-                       stderr=subprocess.PIPE)
+        result = subprocess.run(args, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.PIPE)
+        if result.returncode:
+            message = result.stderr.decode('utf-8', 'replace').strip()
+            raise OSError(0, message or 'tag write failed', self.filepath)
         self.link(self.filepath)
         return True
+
+    def delete(self):
+        self.clear()
+        self.images = []
+        self.save()
 
     def update_tag_list(self):
         self.__tags['__tag'] = self.filetype
