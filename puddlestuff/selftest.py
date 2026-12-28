@@ -12,10 +12,11 @@ import tempfile
 import time
 import traceback
 import wave
+from importlib import import_module
 
 PLUGINS = ['dupe_fields', 'extended_tags', 'id3_tools', 'modified_time',
            'save_tags', 'view_all_fields']
-SOURCES = 4
+SOURCES = ['acoust_id', 'discogs', 'freedb', 'musicbrainz']
 ARTIST = 'AC/DC'
 TITLE = 'Größe: <東京>?'
 root = None
@@ -137,8 +138,10 @@ class _Run:
         from .puddletag import plugins
         loaded = [name for name in PLUGINS if 'puddlestuff.plugins.' + name in sys.modules]
         _check(loaded == PLUGINS, 'plugins loaded: %s' % loaded)
-        _check(len(tagsources.tagsources) >= SOURCES,
-               'tag sources: %s' % [source.name for source in tagsources.tagsources])
+        for name in SOURCES:
+            # Raises what tagsources only logs.
+            source = import_module('puddlestuff.tagsources.' + name).info
+            _check(source in tagsources.tagsources, 'tag source %s is missing' % name)
         self.report('plugins and tag sources loaded')
 
         # Through Qt's own / paths, as the folder dialog and tree give them.

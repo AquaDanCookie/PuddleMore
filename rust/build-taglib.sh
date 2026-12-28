@@ -32,7 +32,7 @@ build zlib -DZLIB_BUILD_EXAMPLES=OFF
 # zlib always builds its shared library too. Only the static one may be found.
 rm -f "$prefix"/lib/libz.so* "$prefix"/lib/zlib.lib "$prefix"/bin/zlib.dll
 
-git -c advice.detachedHead=false clone --depth 1 --branch v2.0.2 \
+git -c advice.detachedHead=false clone --depth 1 --branch v2.1.1 \
   --recurse-submodules --shallow-submodules \
   https://github.com/taglib/taglib.git "$work/taglib"
 zlib="$prefix/lib/libz.a"
