@@ -3,12 +3,15 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QIcon, QImage, QPainter, QPalette, QPixmap
 from PyQt6.QtWidgets import QApplication, QStyleFactory
 
+from .platforms import WINDOWS
+
 SYSTEM = "system"
 LIGHT = "light"
 DARK = "dark"
 THEMES = [("System", SYSTEM), ("Light", LIGHT), ("Dark", DARK)]
 
 _ACTIVE_DARK = False
+_CHOICE = None
 _STYLE_SOURCES = {}
 
 
@@ -206,12 +209,31 @@ def refresh_icons(app=None):
             action.setIcon(style_icon(source, dark))
 
 
+def _set_window_scheme(app, choice):
+    """Give title bars and Windows' own dialogs the chosen theme as well."""
+    app.styleHints().setColorScheme({
+        LIGHT: Qt.ColorScheme.Light,
+        DARK: Qt.ColorScheme.Dark,
+    }.get(choice, Qt.ColorScheme.Unknown))
+
+
+def follow_system(app):
+    """Restyle when Windows switches between light and dark mode."""
+    def changed(scheme):
+        if _CHOICE == SYSTEM and (scheme == Qt.ColorScheme.Dark) != _ACTIVE_DARK:
+            apply_theme(app, SYSTEM)
+    app.styleHints().colorSchemeChanged.connect(changed)
+
+
 def apply_theme(app=None, theme=None):
-    global _ACTIVE_DARK
+    global _ACTIVE_DARK, _CHOICE
     app = app or QApplication.instance()
     if app is None:
         return LIGHT
-    resolved = resolved_theme(theme, app)
+    _CHOICE = (theme or load_theme()).lower()
+    if WINDOWS:
+        _set_window_scheme(app, _CHOICE)
+    resolved = resolved_theme(_CHOICE, app)
     _ACTIVE_DARK = resolved == DARK
     try:
         if app.style().objectName().lower() != "fusion":

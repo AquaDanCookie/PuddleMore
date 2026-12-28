@@ -263,7 +263,7 @@ class Cursor(object):
         if not filename:
             self._debug_file = None
             return
-        f = open(filename, 'w')
+        f = open(filename, 'w', encoding='utf-8')
         self._debug_file = f
 
     @property

@@ -15,6 +15,7 @@ from . import findfunc, functions
 from . import functions_dialogs
 from .audioinfo import INFOTAGS, READONLY
 from .constants import ACTIONDIR, CHECKBOX, COMBO, CONFIGDIR, TEXT
+from .platforms import path_component
 from .findfunc import Function, apply_macros, apply_actions, Macro
 from .puddleobjects import (ListBox, OKCancel, ListButtons, winsettings, gettaglist, settaglist, safe_name, open_resourcefile)
 from .puddleobjects import PuddleConfig, PuddleCombo
@@ -839,7 +840,7 @@ class ActionWindow(QDialog):
 
         for row in rows:
             filename = self.macros[row].filename
-            os.rename(filename, filename + '.deleted')
+            os.replace(filename, filename + '.deleted')
         self.listbox.removeSelected(self.macros)
 
         macros = {}
@@ -903,7 +904,7 @@ class ActionWindow(QDialog):
 
             for fileobj, filename in zip(files, filenames):
                 filename = os.path.join(ACTIONDIR, filename.rsplit('/', maxsplit=1)[1])
-                f = open(filename, 'w')
+                f = open(filename, 'w', encoding='utf-8')
                 f.write(fileobj.read())
                 f.close()
             files = glob(os.path.join(ACTIONDIR, '*.action'))
@@ -947,7 +948,7 @@ class ActionWindow(QDialog):
             macro.save()
         else:
             name = macro.name
-            filename = os.path.join(ACTIONDIR, safe_name(name) + '.action')
+            filename = os.path.join(ACTIONDIR, path_component(safe_name(name)) + '.action')
             base = os.path.splitext(filename)[0]
             i = 0
             while os.path.exists(filename):

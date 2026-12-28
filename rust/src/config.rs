@@ -1,6 +1,7 @@
 //! Configuration compatible with the original application.
 //!
-//! The original app stores JSON in `~/.config/puddletag/puddletag.conf`.
+//! The original app stores JSON in `~/.config/puddletag/puddletag.conf`. On
+//! Windows PuddleMore uses `%APPDATA%\PuddleMore`.
 //! Keeping the same file means an existing install keeps its theme, column
 //! layout and preferences when it switches to the Rust front end.
 
@@ -9,6 +10,15 @@ use serde_json::{json, Map, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[cfg(windows)]
+pub fn config_dir() -> PathBuf {
+    std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_default()
+        .join("PuddleMore")
+}
+
+#[cfg(not(windows))]
 pub fn config_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("XDG_CONFIG_HOME") {
         PathBuf::from(dir).join("puddletag")
@@ -19,6 +29,12 @@ pub fn config_dir() -> PathBuf {
     }
 }
 
+#[cfg(windows)]
+pub fn data_dir() -> PathBuf {
+    config_dir().join("data")
+}
+
+#[cfg(not(windows))]
 #[allow(dead_code)]
 pub fn data_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("XDG_DATA_HOME") {

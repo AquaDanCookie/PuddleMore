@@ -23,9 +23,12 @@ struct TagLibAudioProperties {
     _private: [u8; 0],
 }
 
-#[link(name = "tag_c")]
+// build.rs picks how tag_c is linked.
 unsafe extern "C" {
+    #[cfg(not(windows))]
     fn taglib_file_new(filename: *const c_char) -> *mut TagLibFile;
+    #[cfg(windows)]
+    fn taglib_file_new_wchar(filename: *const u16) -> *mut TagLibFile;
     fn taglib_file_free(file: *mut TagLibFile);
     fn taglib_file_is_valid(file: *const TagLibFile) -> c_int;
     fn taglib_file_save(file: *mut TagLibFile) -> c_int;
@@ -109,8 +112,7 @@ pub fn configure() {
 
 pub fn read(path: &Path) -> Result<ReadResult> {
     configure();
-    let path = c_path(path)?;
-    let raw = unsafe { taglib_file_new(path.as_ptr()) };
+    let raw = open_file(path)?;
     if raw.is_null() {
         return Err(anyhow!("TagLib does not recognise this file"));
     }
@@ -202,8 +204,7 @@ pub fn write(
     images: Option<&[ImageData]>,
 ) -> Result<()> {
     configure();
-    let path_c = c_path(path)?;
-    let raw = unsafe { taglib_file_new(path_c.as_ptr()) };
+    let raw = open_file(path)?;
     if raw.is_null() {
         return Err(anyhow!("TagLib does not recognise this file"));
     }
@@ -661,11 +662,37 @@ fn property_values(file: *const TagLibFile, property: &str) -> Vec<String> {
     values
 }
 
-fn c_path(path: &Path) -> Result<CString> {
+#[cfg(not(windows))]
+fn open_file(path: &Path) -> Result<*mut TagLibFile> {
     let value = path
         .to_str()
         .ok_or_else(|| anyhow!("path is not valid UTF-8: {}", path.display()))?;
-    Ok(CString::new(value)?)
+    let value = CString::new(value)?;
+    Ok(unsafe { taglib_file_new(value.as_ptr()) })
+}
+
+#[cfg(windows)]
+fn open_file(path: &Path) -> Result<*mut TagLibFile> {
+    let value = wide_path(path)?;
+    Ok(unsafe { taglib_file_new_wchar(value.as_ptr()) })
+}
+
+/// The path as TagLib's wide API wants it. Paths past MAX_PATH only open in
+/// their verbatim form.
+#[cfg(windows)]
+fn wide_path(path: &Path) -> Result<Vec<u16>> {
+    use std::os::windows::ffi::OsStrExt;
+    const MAX_PATH: usize = 260;
+
+    let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+    if wide.len() >= MAX_PATH {
+        wide = path.canonicalize()?.as_os_str().encode_wide().collect();
+    }
+    if wide.contains(&0) {
+        return Err(anyhow!("path contains a NUL character: {}", path.display()));
+    }
+    wide.push(0);
+    Ok(wide)
 }
 
 struct FileGuard(*mut TagLibFile);

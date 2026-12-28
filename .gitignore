@@ -9,3 +9,5 @@ target/
 *.bak
 .idea/
 .vscode/
+build/
+dist/

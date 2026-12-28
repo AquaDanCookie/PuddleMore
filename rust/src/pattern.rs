@@ -524,6 +524,43 @@ fn slice_mid(value: &str, start: usize, len: usize) -> String {
     value.chars().skip(start).take(len).collect()
 }
 
+#[cfg(windows)]
+pub fn safe_name(value: &str) -> String {
+    windows_name(value)
+}
+
+/// A file or folder name Windows accepts: no reserved characters, no trailing
+/// dot or space, and no device name such as `CON`.
+#[cfg(any(windows, test))]
+fn windows_name(value: &str) -> String {
+    let cleaned: String = value
+        .chars()
+        .filter(|ch| {
+            !matches!(
+                ch,
+                '/' | '\\' | '*' | '?' | '"' | '|' | ':' | '<' | '>' | '\0'..='\x1f'
+            )
+        })
+        .collect();
+    if matches!(cleaned.as_str(), "." | "..") {
+        return cleaned;
+    }
+    let cleaned = cleaned.trim_end_matches(['.', ' ']);
+    if cleaned.is_empty() {
+        return "_".to_string();
+    }
+    let stem = cleaned.split('.').next().unwrap_or_default().trim_end();
+    let upper = stem.to_ascii_uppercase();
+    let numbered = upper.len() == 4
+        && (upper.starts_with("COM") || upper.starts_with("LPT"))
+        && upper.ends_with(|ch: char| matches!(ch, '1'..='9'));
+    if numbered || matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL") {
+        return format!("_{cleaned}");
+    }
+    cleaned.to_string()
+}
+
+#[cfg(not(windows))]
 pub fn safe_name(value: &str) -> String {
     let cleaned: String = value
         .chars()
@@ -537,6 +574,8 @@ pub fn safe_name(value: &str) -> String {
 }
 
 pub fn filename_to_tag(pattern: &str, filename: &str) -> BTreeMap<String, Vec<String>> {
+    #[cfg(windows)]
+    let (pattern, filename) = (&pattern.replace('\\', "/"), &filename.replace('\\', "/"));
     let stem = match filename.rsplit_once('.') {
         Some((stem, _ext)) => stem,
         None => filename,
@@ -599,6 +638,8 @@ pub fn tag_to_filename(
     include_extension: bool,
     is_dir: bool,
 ) -> Result<PathBuf> {
+    #[cfg(windows)]
+    let (drive, pattern) = split_drive(pattern);
     let rendered = render(pattern, track)?;
     let absolute = rendered.starts_with('/');
     let components: Vec<String> = rendered
@@ -620,7 +661,14 @@ pub fn tag_to_filename(
             }
         }
     }
-    let mut result = if absolute { PathBuf::from("/") } else { base };
+    #[cfg(windows)]
+    let root = match drive {
+        Some(drive) => PathBuf::from(format!("{drive}\\")),
+        None => base.ancestors().last().unwrap_or(&base).to_path_buf(),
+    };
+    #[cfg(not(windows))]
+    let root = PathBuf::from("/");
+    let mut result = if absolute { root } else { base };
     for component in &components {
         result.push(component);
     }
@@ -632,6 +680,18 @@ pub fn tag_to_filename(
         }
     }
     Ok(result)
+}
+
+/// Take the drive off a pattern such as `D:/Music/%artist%`, so the colon is
+/// not cleaned away as part of a folder name.
+#[cfg(any(windows, test))]
+fn split_drive(pattern: &str) -> (Option<&str>, &str) {
+    let bytes = pattern.as_bytes();
+    if bytes.len() > 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'/' {
+        (Some(&pattern[..2]), &pattern[2..])
+    } else {
+        (None, pattern)
+    }
 }
 
 #[cfg(test)]
@@ -693,5 +753,38 @@ mod tests {
         let track = track();
         let path = tag_to_filename("%artist% - %title%", &track, true, false).unwrap();
         assert_eq!(path, PathBuf::from("/music/Artist - Title.mp3"));
+    }
+
+    #[test]
+    fn cleans_names_for_windows() {
+        assert_eq!(windows_name("AC/DC: Live?"), "ACDC Live");
+        assert_eq!(windows_name("<3>"), "3");
+        assert_eq!(windows_name("R.E.M."), "R.E.M");
+        assert_eq!(windows_name("con"), "_con");
+        assert_eq!(windows_name("Aux.mp3"), "_Aux.mp3");
+        assert_eq!(windows_name("Console"), "Console");
+        assert_eq!(windows_name("???"), "_");
+        assert_eq!(windows_name(".."), "..");
+    }
+
+    #[test]
+    fn splits_drive_from_pattern() {
+        assert_eq!(split_drive("D:/Music"), (Some("D:"), "/Music"));
+        assert_eq!(split_drive("%artist%: x"), (None, "%artist%: x"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn builds_windows_paths() {
+        let mut track = track();
+        track.path = PathBuf::from(r"C:\Music\Old\a.mp3");
+        let path = tag_to_filename("D:/New/%artist%/%title%", &track, true, false).unwrap();
+        assert_eq!(path, PathBuf::from(r"D:\New\Artist\Title.mp3"));
+        let path = tag_to_filename("/New/%title%", &track, true, false).unwrap();
+        assert_eq!(path, PathBuf::from(r"C:\New\Title.mp3"));
+        let path = tag_to_filename("%artist%/%title%", &track, true, false).unwrap();
+        assert_eq!(path, PathBuf::from(r"C:\Music\Artist\Title.mp3"));
+        let tags = filename_to_tag("%artist%/%title%", r"C:\Music\Artist\Title.mp3");
+        assert_eq!(tags["artist"], vec!["Artist"]);
     }
 }

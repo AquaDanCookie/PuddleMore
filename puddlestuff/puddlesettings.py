@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import QAbstractItemView, QApplication, QCheckBox, QColorDi
 
 from . import genres, confirmations, audioinfo
 from .constants import TRANSDIR
+from .platforms import WINDOWS
 from .pluginloader import PluginConfig
 from .puddleobjects import (ListButtons, OKCancel, PuddleConfig, winsettings, get_languages, create_buddy)
 from .shortcutsettings import ActionEditorDialog
@@ -88,6 +89,8 @@ class SettingsLineEdit(QWidget):
         vbox = QVBoxLayout()
         vbox.setContentsMargins(0, 0, 0, 0)
         self._text = QLineEdit(default)
+        if WINDOWS and desc == 'Program to &play files with:':
+            self._text.setPlaceholderText(translate("GenSettings", 'The default Windows player'))
         label = QLabel(translate("GenSettings", desc))
         self._desc = desc
         label.setBuddy(self._text)
@@ -350,7 +353,7 @@ class TagMappings(QWidget):
                 mappings[tag] = {other: original}
         self._mappings = mappings
         filename = os.path.join(PuddleConfig().savedir, 'mappings')
-        f = open(filename, 'w')
+        f = open(filename, 'w', encoding='utf-8')
         f.write('\n'.join([','.join(z) for z in text]))
         f.close()
 

@@ -16,8 +16,8 @@ revmapping = {}
 
 def loadmapping(filepath, default=None):
     try:
-        lines = open(filepath, 'r').read().split('\n')
-    except (IOError, OSError):
+        lines = open(filepath, 'r', encoding='utf-8').read().split('\n')
+    except (IOError, OSError, UnicodeDecodeError):
         if default:
             return default
         else:

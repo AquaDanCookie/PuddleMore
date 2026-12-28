@@ -47,6 +47,7 @@ import pyparsing
 
 from . import audioinfo
 from .audioinfo import encode_fn, tag_versions
+from .platforms import (WINDOWS, native_path, path_component, pattern_separators, split_drive)
 from .puddleobjects import (safe_name, fnmatch, natural_sort_key)
 
 PATH = audioinfo.PATH
@@ -470,6 +471,10 @@ def tag_to_filename(pattern, m_tags, r_tags, ext=True, state=None,
     if state is None:
         state = {}
 
+    drive = ''
+    if WINDOWS:
+        drive, pattern = split_drive(pattern_separators(pattern))
+
     path_seps, text = tf(pattern, tags, state=state, path_sep="/")
 
     start_pos = 0
@@ -489,7 +494,10 @@ def tag_to_filename(pattern, m_tags, r_tags, ext=True, state=None,
     else:
         new_dirs = [safe_name(text)]
 
-    if os.path.isabs(pattern):
+    if WINDOWS:
+        return add_extension(_windows_path(new_dirs, r_tags.dirpath, is_dir, drive,
+                                           pattern.startswith('/')), tags, ext)
+    elif os.path.isabs(pattern):
         return add_extension('/' + '/'.join(map(safe_name, new_dirs)), tags, ext)
     else:
 
@@ -527,6 +535,27 @@ def tag_to_filename(pattern, m_tags, r_tags, ext=True, state=None,
         if not parent[0]:
             parent.insert(0, '/')
         return add_extension(os.path.join(*(parent + [new_fn])), tags, ext)
+
+
+def _windows_path(names, dirpath, is_dir, drive, absolute):
+    """tag_to_filename's result for a path that starts with a drive."""
+    names = [path_component(name, last=not is_dir and i == len(names) - 1)
+             for i, name in enumerate(names)]
+    dirname = os.path.dirname
+    if absolute:
+        root = native_path(drive) or os.path.splitdrive(dirpath)[0]
+        return '\\'.join([root] + names)
+    if names[0] == '.' and len(names) > 1:
+        return os.path.join(dirpath, *names[1:])
+    if names[0] == '..' and len(names) > 1:
+        while names[0] == '..' and len(names) > 1:
+            dirpath = dirname(dirpath)
+            names = names[1:]
+        return os.path.join(dirpath, *names)
+    levels = 0 if '..' in names else len(names) - 1
+    for _ in range(levels + bool(is_dir)):
+        dirpath = dirname(dirpath)
+    return os.path.join(dirpath, *names)
 
 
 def add_extension(fn, tags, addext=None, extension=None):
@@ -661,7 +690,7 @@ def remove_tag(r_tags, tag='APEv2'):
 def rename_dirs(tags, state, pattern):
     '''Rename Directory, "Rename dir: $1"
 &Pattern:, text'''
-    dirname = safe_name(format_value(tags, pattern))
+    dirname = path_component(safe_name(format_value(tags, pattern)))
     old_path = tags['__dirpath']
     dirpath = path.join(path.dirname(old_path), dirname)
     if 'rename_dirs' in state:
@@ -1007,6 +1036,7 @@ def tag_dir(m_tags, pattern, r_tags, state=None):
         return
 
     dirpath = r_tags.dirpath
+    pattern = pattern_separators(pattern)
     if pattern.endswith('/') and len(pattern) > 1:
         pattern = pattern[:-1]
 

@@ -8,8 +8,9 @@ Rust metadata engine provides Matroska, APEv2 TTA, native AIFF and WAV handling
 through the normal puddletag Tag API.
 
 The launcher `PuddleMore` runs `puddlemore_main.py` with `.venv/bin/python` (or
-`python3`) and builds the Rust helper on first use if needed. PuddleMore reports
-its own version (`0.3.0`) rather than the upstream puddletag version.
+`python3`) and builds the Rust helper on first use if needed. On Windows,
+PyInstaller packages the same program as `PuddleMore.exe`. PuddleMore reports
+its own version (`0.4.0`) rather than the upstream puddletag version.
 
 ## Architecture
 
@@ -27,6 +28,8 @@ its own version (`0.3.0`) rather than the upstream puddletag version.
   targeted Matroska tags and non-image attachments.
 - **Rust engine** (`rust/src/`): Matroska EBML reader/writer, native AIFF,
   APEv2, TagLib format map, CLI and standalone egui interface.
+- **Platform differences** (`puddlestuff/platforms.py`): settings folders, path
+  and file name rules, console windows and logging on Windows.
 - **Extra routing**: MP1/MP2, WAV/WAVE, M4B, OGA and ASF extensions mapped to
   the existing mutagen/puddletag classes.
 
@@ -45,7 +48,8 @@ its own version (`0.3.0`) rather than the upstream puddletag version.
 - TTA, AIFF/AIFC and WAV read/write through the Rust bridge.
 - PyQt6 UI launches, loads MKV/MP3/WAV and displays tags.
 - System, Light and Dark palettes apply through Preferences → Appearance.
-- Rust `cargo fmt --check`, `cargo test` (15 tests) and release build pass.
+- Rust `cargo fmt --check`, `cargo test` and release build pass.
+- `--self-test` passes on Linux and on GitHub's Windows runner.
 - Launcher and desktop entry run the PyQt application and build the Rust helper
   when missing.
 

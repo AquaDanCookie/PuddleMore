@@ -22,7 +22,7 @@ shortcut_path = os.path.join(CONFIGDIR, 'shortcuts')
 
 def create_file(path, resource):
     text = open_resourcefile(resource).read()
-    f = open(path, 'w')
+    f = open(path, 'w', encoding='utf-8')
     f.write(text)
     f.close()
 

@@ -15,6 +15,7 @@ import mutagen.oggopus
 from PyQt6.QtCore import QMimeDatabase
 from PyQt6.QtGui import QImage
 
+from ..platforms import native_path
 from .constants import *
 
 try:
@@ -268,7 +269,7 @@ def getinfo(filename):
 
 
 def get_filename_tags(filepath: str) -> dict:
-    filepath = to_string(filepath, 'replace')
+    filepath = native_path(to_string(filepath, 'replace'))
     ret = {
         PATH: filepath,
         DIRPATH: path.dirname(filepath),
@@ -455,7 +456,10 @@ def lngfrequency(value):
 def lnglength(value):
     """Converts a string representation of length to seconds.
 
-    length can be in HH:MM:SS or MM:SS format."""
+    length can be in HH:MM:SS or MM:SS format. It is empty for a file that
+    doesn't say how long it is."""
+    if not value:
+        return 0
     if len(value.split(':')) == 3:
         (hours, minutes, seconds) = list(map(float, value.split(':')))
         (hours, minutes, seconds) = (int(hours), int(minutes), int(seconds))
@@ -476,7 +480,7 @@ def path_to_string(value):
     if not value:
         return ''
     elif isinstance(value, str):
-        return encode_fn(value)
+        return native_path(encode_fn(value))
     else:
         return path_to_string(value[0])
 

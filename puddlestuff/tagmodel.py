@@ -1,7 +1,6 @@
 import html
 import math
 import os
-import shlex
 import sys
 import threading
 import time
@@ -36,6 +35,7 @@ from . import confirmations
 import logging
 from .translations import translate
 from .util import rename_error_msg
+from .platforms import WINDOWS, native_path, split_command
 from .audio_filter import parse as filter_audio
 
 the_break = False
@@ -53,6 +53,8 @@ def _default_audio_player():
         return 'xdg-open'
     elif sys.platform == "darwin":
         return 'open -a iTunes'
+    elif WINDOWS:
+        return ''  # whatever Windows opens the file with
     return "clementine -p"
 
 
@@ -1842,7 +1844,7 @@ class TagTable(QTableView):
             self.model().saveModification = d[
                 '&Preserve file modification times (if supported)']
             try:
-                self.playcommand = shlex.split(d['Program to &play files with:'])
+                self.playcommand = split_command(d['Program to &play files with:'])
             except ValueError:
                 self.playcommand = d['Program to &play files with:'].split()
             self.model().showToolTip = d['Show tooltips in file-view:']
@@ -2055,7 +2057,7 @@ class TagTable(QTableView):
             self.model().moveRows(mime.draggedRows, row)
             self.restoreSelection()
         else:
-            filenames = [z.path() for z
+            filenames = [native_path(z.toLocalFile()) if WINDOWS else z.path() for z
                          in event.mimeData().urls()]
 
             dirs = []
@@ -2207,7 +2209,8 @@ class TagTable(QTableView):
         elif isinstance(dirs, str):
             dirs = [dirs]
 
-        dirs = list(map(encode_fn, dirs))
+        dirs = [native_path(encode_fn(d)) for d in dirs]
+        files = [native_path(f) for f in files]
 
         files = not_in_dirs(files, dirs)
         if append:
@@ -2446,10 +2449,28 @@ class TagTable(QTableView):
         from .constants import SAVEDIR
         os.makedirs(SAVEDIR, exist_ok=True)
         queue = path.join(SAVEDIR, 'play-queue.m3u')
-        with open(queue, 'w', encoding='utf-8') as fo:
+        encoding = 'utf-8'
+        if WINDOWS:
+            # Players there read .m3u in the system's code page.
+            try:
+                ''.join(files).encode('mbcs', 'strict')
+                encoding = 'mbcs'
+            except UnicodeEncodeError:
+                encoding = 'utf-8-sig'
+        with open(queue, 'w', encoding=encoding) as fo:
             fo.write('#EXTM3U\n')
             fo.writelines(f + '\n' for f in files)
         return queue
+
+    def _playWithDefault(self, files):
+        """Open the files with the program Windows has set for them."""
+        target = files[0] if len(files) == 1 else self._writePlayQueue(files)
+        try:
+            os.startfile(target)
+        except OSError as detail:
+            QMessageBox.critical(self, translate('Defaults', "Error"),
+                                 translate('Table', "Windows couldn't open <b>{}</b>: {}"
+                                           ).format(target, detail.strerror))
 
     def playFiles(self):
         """Play the selected files using the player specified in self.playcommand"""
@@ -2458,6 +2479,10 @@ class TagTable(QTableView):
 
             li = list(map(encode_fn, self.playcommand))
             files = [z.filepath for z in self.selectedTags]
+
+            if WINDOWS and not li:
+                self._playWithDefault(files)
+                return
 
             # xdg-open takes exactly one target, so hand it a playlist.
             if len(files) > 1 and li and path.basename(li[0]) == 'xdg-open':

@@ -1,4 +1,5 @@
 import csv
+import io
 import os
 import sys
 from os.path import abspath, dirname, normcase, normpath, splitdrive
@@ -9,6 +10,7 @@ from PyQt6.QtWidgets import QFileDialog, QApplication
 from . import audioinfo
 from .audioinfo.util import lnglength, encode_fn
 from .findfunc import tagtofilename
+from .platforms import WINDOWS, read_text
 
 
 def commonpath(a, b):
@@ -45,6 +47,13 @@ def relpath(target, base_path=os.curdir):
     to current directory."""
     # http://code.activestate.com/recipes/302594/
 
+    if WINDOWS:
+        # normcase would write the playlist in lower case.
+        try:
+            return os.path.relpath(target, base_path)
+        except ValueError:  # on another drive
+            return target
+
     base_path = normcase(abspath(normpath(base_path)))
     target = normcase(abspath(normpath(target)))
 
@@ -77,8 +86,7 @@ def relpath(target, base_path=os.curdir):
 
 def readm3u(path):
     # From http://forums.fedoraforum.org/showthread.php?p=1224109
-    fileHandle = open(path, 'r')
-    reader = csv.reader(open(path, "r"))
+    reader = csv.reader(io.StringIO(read_text(path)))
     olddir = os.path.abspath(os.curdir)
     os.chdir(os.path.dirname(path))
 
@@ -100,7 +108,6 @@ def readm3u(path):
                 entry = entry.replace('\\', '/')
             mp3Files.append(normpath(abspath(entry)))
 
-    fileHandle.close()
     os.chdir(olddir)
     return mp3Files
 
@@ -126,7 +133,7 @@ def exportm3u(tags, tofile, format=None, reldir=False, winsep=False):
         [text.extend([z, y]) for z, y in zip(extinfo, filenames)]
         text = '\n'.join(text)
 
-    playlist = open(tofile, 'w')
+    playlist = open(tofile, 'w', encoding='utf-8')
     playlist.write(text)
     playlist.close()
 

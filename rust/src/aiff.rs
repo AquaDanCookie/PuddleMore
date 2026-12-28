@@ -156,8 +156,7 @@ pub fn write_native(path: &Path, fields: &BTreeMap<String, Vec<String>>) -> Resu
     fs::write(&temporary, output)?;
     let permissions = fs::metadata(path)?.permissions();
     fs::set_permissions(&temporary, permissions)?;
-    fs::rename(&temporary, path)?;
-    Ok(())
+    crate::metadata::replace_file(&temporary, path)
 }
 
 fn parse_chunks(bytes: &[u8]) -> Result<([u8; 4], Vec<Chunk>)> {

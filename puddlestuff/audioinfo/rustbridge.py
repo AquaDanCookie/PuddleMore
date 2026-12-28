@@ -10,7 +10,9 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 
+from ..platforms import WINDOWS, hidden_console
 from .util import (MockTag, CaselessDict, fn_hash, isempty, usertags,
                    cover_info, getinfo, get_filename_tags)
 
@@ -26,12 +28,18 @@ FORMATS = {
     'wave': 'WAV',
 }
 
+BINARY_NAME = 'puddlemore.exe' if WINDOWS else 'puddlemore'
+# On Windows, "puddlemore" on PATH could be PuddleMore.exe, the app itself.
+PACKAGED_NAME = 'puddlemore-cli.exe' if WINDOWS else 'puddlemore'
 BINARY_CANDIDATES = (
     os.path.join(os.path.dirname(__file__), '..', '..', 'rust', 'target',
-                 'release', 'puddlemore'),
+                 'release', BINARY_NAME),
     os.path.join(os.path.dirname(__file__), '..', '..', 'rust', 'target',
-                 'debug', 'puddlemore'),
+                 'debug', BINARY_NAME),
 )
+if getattr(sys, 'frozen', False):
+    BINARY_CANDIDATES = (os.path.join(os.path.dirname(sys.executable),
+                                      PACKAGED_NAME),)
 
 
 def binary():
@@ -42,7 +50,7 @@ def binary():
         candidate = os.path.abspath(candidate)
         if os.path.isfile(candidate):
             return candidate
-    return shutil.which('puddlemore')
+    return shutil.which(PACKAGED_NAME)
 
 
 def _read(path):
@@ -50,7 +58,8 @@ def _read(path):
     if not exe:
         raise OSError(errno.ENOENT, 'PuddleMore Rust engine not found', path)
     result = subprocess.run([exe, '--print', '--json', path],
-                            capture_output=True, text=True, errors='replace')
+                            capture_output=True, encoding='utf-8',
+                            errors='replace', **hidden_console())
     try:
         rows = json.loads(result.stdout) if result.stdout.strip() else []
     except ValueError:
@@ -181,16 +190,23 @@ class RustTag(MockTag):
             # The engine picks its reader from the extension alone.
             raise OSError(errno.EINVAL, '%s files keep their tags only with '
                           'their own extension' % self.filetype, self.filepath)
-        args = [exe]
-        for key, values in fields.items():
-            joined = '\\\\'.join(str(v) for v in values)
-            args.extend(['--set', '%s=%s' % (key, joined)])
+        changes = {key: '\\\\'.join(str(v) for v in values)
+                   for key, values in fields.items()}
         for key in self.__original:
             if key not in fields:
-                args.extend(['--set', '%s=' % key])
+                changes[key] = ''
+        args = [exe]
+        stdin = None
+        if WINDOWS:
+            # Lyrics alone can pass Windows' 32767 character command line.
+            args.append('--set-stdin')
+            stdin = json.dumps(changes).encode('utf-8')
+        else:
+            for key, value in changes.items():
+                args.extend(['--set', '%s=%s' % (key, value)])
         args.append(self.filepath)
-        result = subprocess.run(args, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.PIPE)
+        result = subprocess.run(args, input=stdin, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.PIPE, **hidden_console())
         if result.returncode:
             message = result.stderr.decode('utf-8', 'replace').strip()
             raise OSError(0, message or 'tag write failed', self.filepath)

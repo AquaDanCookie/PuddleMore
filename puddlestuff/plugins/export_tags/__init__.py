@@ -25,7 +25,7 @@ def tags_to_json(dirpath, fields=None):
 
 
 def backup_dir(dirpath, fn, fields=None):
-    fo = open(fn, 'w')
+    fo = open(fn, 'w', encoding='utf-8')
     fo.write(json.dumps(tags_to_json(dirpath, fields)))
     fo.close()
 
@@ -76,7 +76,7 @@ def main():
 
 
 def restore_backup(fn):
-    for i, tag in enumerate(json.loads(open(fn, 'r').read())):
+    for i, tag in enumerate(json.loads(open(fn, 'r', encoding='utf-8').read())):
         try:
             fn = tag['__path']
         except KeyError:

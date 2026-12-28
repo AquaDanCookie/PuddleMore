@@ -11,7 +11,7 @@ from PyQt6.QtGui import QAction, QDesktopServices
 from PyQt6.QtWidgets import QApplication, QDockWidget, QFileDialog, QFrame, QLabel, QMainWindow, QMenu, QMessageBox, QSplitter, QVBoxLayout, QWidget
 
 from . import loadshortcuts as ls
-from . import m3u, genres
+from . import m3u, genres, musiclib
 from . import mainwin
 from . import tagmodel
 from . import version_string, changeset, PROJECT_URL
@@ -19,6 +19,7 @@ from .mainwin import funcs as mainfuncs
 from .masstag import dialogs
 from .puddleobjects import (PuddleConfig, PuddleDock, winsettings,
                             progress, PuddleStatus, errormsg, dircmp, get_icon)
+from .platforms import WINDOWS, same_file_name
 from .puddlesettings import SettingsDialog, load_gen_settings, update_settings
 from .tagmodel import TagTable
 from .about import versions
@@ -460,6 +461,9 @@ class MainWin(QMainWindow):
         self.createStatusBar()
 
         actions = ls.get_actions(self)
+        if WINDOWS and not musiclib.extralibs:
+            # The libraries it imports only exist on Linux.
+            actions = [a for a in actions if a.command != 'load_musiclib']
         menus = ls.get_menus('menu')
         previewactions = mainwin.previews.create_actions(self)
 
@@ -1068,7 +1072,8 @@ class MainWin(QMainWindow):
         dirs = sorted(dirs, dircmp, itemgetter(0))
         for index, (olddir, newdir) in enumerate(dirs):
             try:
-                if os.path.exists(newdir) and (olddir != newdir):
+                if (os.path.exists(newdir) and (olddir != newdir)
+                        and not same_file_name(olddir, newdir)):
                     raise IOError(EEXIST, os.strerror(EEXIST), newdir)
                 os.rename(olddir, newdir)
                 self._table.changeFolder(olddir, newdir)

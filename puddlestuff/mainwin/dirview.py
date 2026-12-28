@@ -7,6 +7,7 @@ from PyQt6.QtGui import QAction, QDesktopServices, QFileSystemModel
 from PyQt6.QtWidgets import QAbstractItemView, QCheckBox, QHeaderView, QMenu, QTreeView, QVBoxLayout, QWidget
 
 from ..constants import LEFTDOCK, QT_CONFIG
+from ..platforms import WINDOWS, is_network_drive, native_path
 from ..puddleobjects import (PuddleConfig, PuddleThread,
                              PuddleHeader, issubfolder)
 from ..puddlesettings import (load_gen_settings,
@@ -60,6 +61,8 @@ def is_network_path(path: str) -> bool:
     """Determine whether a path is located on a network share or remote filesystem."""
     if not path:
         return False
+    if WINDOWS:
+        return is_network_drive(path)
 
     norm_path = os.path.abspath(path)
     for mnt in get_network_mounts():
@@ -73,7 +76,8 @@ class DirModel(QFileSystemModel):
     def __init__(self, parent=None):
         QFileSystemModel.__init__(self, parent)
 
-        self.setRootPath('/')
+        # On Windows the empty path is the list of drives.
+        self.setRootPath('' if WINDOWS else '/')
         self.setFilter(QDir.Filter.Dirs | QDir.Filter.NoDotAndDotDot)
         self.setReadOnly(False)
         # The tree asks hasChildren() again only when a row changes: a
@@ -249,9 +253,10 @@ class DirView(QTreeView):
         cparser = PuddleConfig()
         d = cparser.get('main', 'lastfolder', '/')
         while not os.path.exists(d):
-            d = os.path.dirname(d)
-            if not d:
+            parent = os.path.dirname(d)
+            if not parent or parent == d:  # d can be a drive that's gone
                 return
+            d = parent
 
         def expand_thread_func():
             index = self.model().index(d)
@@ -359,7 +364,7 @@ class DirView(QTreeView):
             self._lastselection = len(self.selectedIndexes())
             return
 
-        getfilename = self.model().filePath
+        getfilename = lambda index: native_path(self.model().filePath(index))
         dirs = list(set([getfilename(i) for
                          i in selected.indexes()]))
         old = list(set([getfilename(i) for

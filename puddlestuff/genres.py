@@ -13,15 +13,15 @@ def load_genres(filepath=None):
     if not filepath:
         filepath = os.path.join(CONFIGDIR, 'genres')
     try:
-        return [x.strip() for x in open(filepath, 'r').readlines() if x.strip()]
-    except (IOError, OSError):
+        return [x.strip() for x in open(filepath, 'r', encoding='utf-8').readlines() if x.strip()]
+    except (IOError, OSError, UnicodeDecodeError):
         return audioinfo.GENRES[::]
 
 
 def save_genres(genres, filepath=None):
     if not filepath:
         filepath = os.path.join(CONFIGDIR, 'genres')
-    f = open(filepath, 'w')
+    f = open(filepath, 'w', encoding='utf-8')
     f.write('\n'.join(genres))
     f.close()
 

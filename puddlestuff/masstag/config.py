@@ -36,7 +36,7 @@ def load_all_mtps(dirpath=PROFILEDIR, tag_sources=None, errors=None):
             if errors is not None:
                 errors.append((fn, e))
     try:
-        order = open(os.path.join(dirpath, 'order'), 'r').read().split('\n')
+        order = open(os.path.join(dirpath, 'order'), 'r', encoding='utf-8').read().split('\n')
     except EnvironmentError:
         return mtps
 

@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import QAbstractItemView, QApplication, QCheckBox, QComboBo
 from . import findfunc, audioinfo
 from .audioinfo import commontags, FILETAGS, PATH
 from .constants import HOMEDIR, KEEP
+from .platforms import read_text
 from .puddleobjects import (
     get_icon, gettaglist, partial,
     settaglist, winsettings, ListButtons, MoveButtons, OKCancel,
@@ -347,8 +348,7 @@ class ImportTextFile(QDialog):
             return True
 
         try:
-            with open(filename, 'r') as f:
-                lines = f.readlines()
+            lines = read_text(filename).splitlines(True)
         except (OSError, UnicodeDecodeError) as detail:
             errormsg = translate('Text File -> Tag',
                                  "The file <b>{}</b> couldn't be loaded.<br /> "

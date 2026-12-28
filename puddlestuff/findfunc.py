@@ -13,6 +13,7 @@ from pyparsing import (CharsNotIn, Combine, Literal, OneOrMore, Optional, Parser
 from . import audioinfo
 from .constants import ACTIONDIR, CHECKBOX, SEPARATOR, SPINBOX, SYNTAX_ERROR, SYNTAX_ARG_ERROR
 from .funcprint import pprint
+from .platforms import path_component, pattern_separators
 from .puddleobjects import PuddleConfig, safe_name
 from .util import PluginFunction, translate, to_list, to_string
 
@@ -148,9 +149,9 @@ def filenametotag(pattern, filename, checkext=False, split_dirs=True):
         filename = os.path.splitext(filename)[0]
 
     e = Combine(Literal("%").suppress() + OneOrMore(Word(alphanums + '_')) + Literal("%").suppress())
-    patterns = [_f for _f in _calls_as_fields(pattern).split('/') if _f]
+    patterns = [_f for _f in _calls_as_fields(pattern_separators(pattern)).split('/') if _f]
     if split_dirs:
-        filenames = filename.split('/')[-len(patterns):]
+        filenames = filename.replace(os.sep, '/').split('/')[-len(patterns):]
     else:
         filenames = [filename]
     mydict = {}
@@ -218,7 +219,7 @@ def load_macro_info(filename):
 
 
 def load_macro_from_name(name):
-    filename = os.path.join(ACTIONDIR, safe_name(name) + '.action')
+    filename = os.path.join(ACTIONDIR, path_component(safe_name(name)) + '.action')
     return Macro(filename)
 
 

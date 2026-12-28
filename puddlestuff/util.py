@@ -15,6 +15,7 @@ from . import translations, constants
 from .audioinfo import (FILETAGS, setmodtime, PATH, FILENAME,
                         EXTENSION, MockTag, DIRPATH, DIRNAME, READONLY, fn_hash, isempty, encode_fn, decode_fn)
 from .constants import BLANK, SEPARATOR, LOG_FILENAME
+from .platforms import WINDOWS, native_path, path_component, same_file_name
 from .puddleobjects import (issubfolder, safe_name)
 
 translate = translations.translate
@@ -67,7 +68,7 @@ def rename_error_msg(e, filename):
 def rename(oldpath, newpath):
     if oldpath == newpath:
         return False
-    if os.path.exists(newpath):
+    if os.path.exists(newpath) and not same_file_name(oldpath, newpath):
         raise RenameError(IOError(EEXIST, os.strerror(EEXIST),
                                   newpath), oldpath, newpath)
 
@@ -84,6 +85,10 @@ def rename(oldpath, newpath):
         os.rename(oldpath, newpath)
         return True
     except EnvironmentError as e:
+        ERROR_NOT_SAME_DEVICE = 17
+        if WINDOWS and e.winerror != ERROR_NOT_SAME_DEVICE:
+            # shutil.move would leave a second copy of a file that's in use.
+            raise RenameError(e, oldpath, newpath)
         try:
             shutil.move(oldpath, newpath)
             return True
@@ -213,12 +218,12 @@ def rename_file(audio, tags):
     if PATH in tags:
         test_audio.filepath = to_string(tags[PATH])
     if FILENAME in tags:
-        test_audio.filename = safe_name(to_string(tags[FILENAME]))
+        test_audio.filename = path_component(safe_name(to_string(tags[FILENAME])))
     if EXTENSION in tags:
         test_audio.ext = safe_name(to_string(tags[EXTENSION]))
 
     if DIRNAME in tags:
-        newdir = safe_name(encode_fn(tags[DIRNAME]))
+        newdir = path_component(safe_name(encode_fn(tags[DIRNAME])))
         newdir = os.path.join(os.path.dirname(audio.dirpath),
                               newdir)
         if rename_dir(audio.filepath, audio.dirpath, newdir):
@@ -226,7 +231,7 @@ def rename_file(audio, tags):
             test_audio.dirpath = newdir
             renamed = True
     elif DIRPATH in tags:
-        newdir = encode_fn(to_string(tags[DIRPATH]))
+        newdir = native_path(encode_fn(to_string(tags[DIRPATH])))
         if rename_dir(audio.filepath, audio.dirpath, newdir):
             audio.dirpath = newdir
             renamed = True

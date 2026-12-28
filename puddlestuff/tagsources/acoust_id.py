@@ -1,6 +1,7 @@
 import contextlib
 import http.client
 import os
+import sys
 import time
 import traceback
 import urllib.error
@@ -14,6 +15,7 @@ from puddlestuff import audioinfo
 
 from puddlestuff.audioinfo import stringtags
 from puddlestuff.constants import SPINBOX, TEXT
+from puddlestuff.platforms import WINDOWS, QuietSubprocess
 from puddlestuff.tagsources import set_status, write_log, SubmissionError
 from puddlestuff.tagsources.musicbrainz import retrieve_album
 from puddlestuff.translations import translate
@@ -96,7 +98,20 @@ def convert_for_submit(tags):
     return ret
 
 
+def _find_fpcalc():
+    """Prefer an fpcalc.exe next to PuddleMore.exe over the one on PATH."""
+    fpcalc = os.path.join(os.path.dirname(sys.executable), 'fpcalc.exe')
+    if os.path.isfile(fpcalc):
+        os.environ.setdefault(acoustid.FPCALC_ENVVAR, fpcalc)
+
+
+if WINDOWS:
+    acoustid.subprocess = QuietSubprocess()
+
+
 def fingerprint_file(fn):
+    if WINDOWS:
+        _find_fpcalc()
     return acoustid._fingerprint_file_fpcalc(fn, 120)
 
 

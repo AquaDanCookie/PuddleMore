@@ -103,6 +103,16 @@ fn read_only_fields() -> &'static [&'static str] {
     ]
 }
 
+/// Swap a finished temporary file in, or remove it when the original can't be
+/// replaced (on Windows another program may have it open).
+pub(crate) fn replace_file(temporary: &Path, path: &Path) -> Result<()> {
+    if let Err(err) = std::fs::rename(temporary, path) {
+        let _ = std::fs::remove_file(temporary);
+        return Err(err).with_context(|| format!("replacing {}", path.display()));
+    }
+    Ok(())
+}
+
 pub fn is_audio_file(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())

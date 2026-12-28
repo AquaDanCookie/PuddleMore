@@ -5,6 +5,7 @@ from os.path import dirname, join
 
 from PyQt6.QtCore import Qt
 
+from .platforms import config_dirs
 from .translations import translate
 
 YES = translate('Defaults', 'Yes')
@@ -48,16 +49,12 @@ FS_ENC = sys.getfilesystemencoding()
 PROGDIR = dirname(dirname(__file__))
 DATADIR = join(dirname(__file__), 'data')
 
-_config_dir = os.environ.get('XDG_CONFIG_HOME', os.path.join(os.path.expanduser("~"), '.config'))
-CONFIGDIR = os.path.join(_config_dir, 'puddletag')
+CONFIGDIR, SAVEDIR = config_dirs()
 HOMEDIR = os.path.expanduser('~')
 
 CONFIG = join(CONFIGDIR, 'puddletag.conf')
 QT_CONFIG = join(CONFIGDIR, 'qt.conf')
 
-_data_dir = os.environ.get('XDG_DATA_HOME', os.path.join(os.path.expanduser("~"), '.local/share'))
-
-SAVEDIR = os.path.join(_data_dir, 'puddletag')
 LOG_FILENAME = os.path.join(CONFIGDIR, 'puddletag.log')
 PLUGINDIR = join(SAVEDIR, 'plugins')
 

@@ -14,10 +14,21 @@ Requirements:
 - TagLib C library and development headers (`libtag_c.so`, version 2.x).
   On Debian/Ubuntu the package is `libtagc0-dev`; on Fedora it is
   `taglib-devel`.
+- Or build TagLib in, which is what the release builds and Windows use. That
+  needs Git, CMake and a C++ compiler (Visual Studio's C++ tools on Windows).
 
 ```sh
 cd rust
 ~/.cargo/bin/cargo build --release
+```
+
+To build TagLib in, run these from Bash. On Windows use the Git Bash that comes
+with Git:
+
+```sh
+export TAGLIB_STATIC_DIR="$PWD/target/taglib"
+./build-taglib.sh "$TAGLIB_STATIC_DIR"
+cargo build --release
 ```
 
 The binary is `target/release/puddlemore`. The `../PuddleMore` launcher builds
@@ -39,9 +50,15 @@ it on first use and the Python UI invokes it for the extra formats.
 # Edit tags without the GUI. Repeat --set as needed.
 ./target/release/puddlemore --set 'title=New title' --set year=2026 song.mkv
 
+# Read the fields from standard input as JSON
+echo '{"title": "New title"}' | ./target/release/puddlemore --set-stdin song.mkv
+
 # Use an empty value to remove a field
 ./target/release/puddlemore --set 'comment=' song.flac
 ```
+
+In the Windows download the binary is `puddlemore-cli.exe`, next to
+`PuddleMore.exe`.
 
 Folders are scanned recursively. The interface includes the menu bar and icon
 toolbar, Tag Panel and Filesystem docks, a full-width Filter dock, artwork,

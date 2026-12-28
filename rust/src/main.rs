@@ -21,6 +21,8 @@ mod playlist;
 mod taglib;
 mod tagtools;
 mod theme;
+#[cfg(windows)]
+mod windows;
 
 use anyhow::{anyhow, Result};
 use eframe::egui;
@@ -67,6 +69,8 @@ fn run() -> Result<()> {
         return run_cli(&cli);
     }
 
+    #[cfg(windows)]
+    windows::release_own_console();
     run_gui(cli.paths)
 }
 
@@ -113,6 +117,10 @@ impl Cli {
                     cli.sets
                         .push((field.trim().to_ascii_lowercase(), value.to_string()));
                 }
+                "--set-stdin" => {
+                    let input = std::io::read_to_string(std::io::stdin())?;
+                    cli.sets.extend(parse_set_json(&input)?);
+                }
                 "--gui" => {}
                 other if other.starts_with('-') => {
                     return Err(anyhow!("unknown option {other:?} (try --help)"));
@@ -125,6 +133,18 @@ impl Cli {
         }
         Ok(cli)
     }
+}
+
+fn parse_set_json(input: &str) -> Result<Vec<(String, String)>> {
+    let fields: BTreeMap<String, String> = serde_json::from_str(input)
+        .map_err(|err| anyhow!("--set-stdin needs a JSON object of text values: {err}"))?;
+    if fields.keys().any(|field| field.trim().is_empty()) {
+        return Err(anyhow!("empty field name in --set-stdin"));
+    }
+    Ok(fields
+        .into_iter()
+        .map(|(field, value)| (field.trim().to_ascii_lowercase(), value))
+        .collect())
 }
 
 fn run_cli(cli: &Cli) -> Result<()> {
@@ -259,6 +279,8 @@ OPTIONS:
                           May be repeated. FIELD names are canonical names such
                           as title, artist, album, albumartist, track,
                           totaltracks, disc, year, genre, comment, composer.
+        --set-stdin       Read the fields to set from standard input, as a JSON
+                          object such as {{\"title\": \"New title\"}}.
         --gui             Force the GUI even when other options are absent.
     -h, --help            Show this help.
     -V, --version         Show the version.
@@ -313,6 +335,9 @@ fn run_gui(paths: Vec<PathBuf>) -> Result<()> {
 }
 
 fn install_system_fonts(ctx: &egui::Context) {
+    #[cfg(windows)]
+    let candidates = [windows::fonts_dir().join("segoeui.ttf")];
+    #[cfg(not(windows))]
     let candidates = [
         "/usr/share/fonts/noto/NotoSans-Regular.ttf",
         "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
@@ -1390,6 +1415,9 @@ impl PuddleMoreApp {
                         )
                         .max_height(tree_height)
                         .show(ui, |ui| {
+                            #[cfg(windows)]
+                            let roots = windows::drives();
+                            #[cfg(not(windows))]
                             let roots = dir_children_cached(cache, Path::new("/"));
                             for root in roots {
                                 render_dir_tree(
@@ -2570,7 +2598,7 @@ impl PuddleMoreApp {
                     };
                     match pattern::tag_to_filename(&dialog.pattern, track, true, false) {
                         Ok(new_path) if new_path != track.path => {
-                            if new_path.exists() {
+                            if new_path.exists() && !only_case_differs(&track.path, &new_path) {
                                 failed += 1;
                                 continue;
                             }
@@ -2645,7 +2673,7 @@ impl PuddleMoreApp {
                 renames.dedup();
                 let mut renamed = 0usize;
                 for (old_dir, new_dir) in renames {
-                    if new_dir.exists() {
+                    if new_dir.exists() && !only_case_differs(&old_dir, &new_dir) {
                         continue;
                     }
                     if let Some(parent) = new_dir.parent() {
@@ -4387,6 +4415,12 @@ fn stats_summary(duration: u64, size: u64) -> String {
     format!("{} | {}", format_duration(duration), format_size(size))
 }
 
+/// Windows finds a file under any spelling of its name, so a rename that only
+/// changes the case has to be let through.
+fn only_case_differs(old: &Path, new: &Path) -> bool {
+    cfg!(windows) && old.to_string_lossy().to_lowercase() == new.to_string_lossy().to_lowercase()
+}
+
 fn dir_children_cached(
     cache: &mut std::collections::HashMap<PathBuf, Vec<PathBuf>>,
     dir: &Path,
@@ -4401,6 +4435,10 @@ fn dir_children_cached(
                 if file_type.is_dir() {
                     let name = entry.file_name();
                     if name.to_string_lossy().starts_with('.') {
+                        continue;
+                    }
+                    #[cfg(windows)]
+                    if windows::is_hidden(&entry) {
                         continue;
                     }
                     children.push(entry.path());

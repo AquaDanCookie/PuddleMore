@@ -35,6 +35,7 @@ from . import audioinfo
 from .audioinfo import (IMAGETYPES, DESCRIPTION, DATA, IMAGETYPE, DEFAULT_COVER,
                         INFOTAGS, get_mime)
 from .constants import ACTIONDIR, CONFIGDIR
+from .platforms import EMPTY_NAME, UNSAFE_CHARS, WINDOWS
 from .translations import translate
 
 path = os.path
@@ -376,11 +377,11 @@ def ratio(str1, str2):
     return 1 - dist
 
 
-dirlevels = lambda a: len(a.split('/'))
+dirlevels = lambda a: len(a.split(os.sep))
 
 
 def removeslash(x):
-    while x.endswith('/'):
+    while x.endswith(os.sep):
         return removeslash(x[:-1])
     return x
 
@@ -462,6 +463,9 @@ def get_icon(name: Optional[str] = None, fallback: Optional[str] = None) -> QIco
         return QIcon()
 
     fallback = fallback or f'{name}.png'
+    if WINDOWS:
+        # Qt answers some of these names with glyphs from Windows' icon font.
+        return QIcon(f'icons:{fallback}')
     return QIcon.fromTheme(name, QIcon(f'icons:{fallback}'))
 
 
@@ -519,7 +523,7 @@ def errormsg(parent, msg, maximum):
         singleerror(parent, msg)
 
 
-def safe_name(name, chars=r'/\*?"|:', to=None):
+def safe_name(name, chars=UNSAFE_CHARS, to=None):
     """Make a filename safe for use (remove some special chars)
 
     If any special chars are found they are replaced by to."""
@@ -533,7 +537,7 @@ def safe_name(name, chars=r'/\*?"|:', to=None):
             escaped = escaped + ch
         else:
             escaped = escaped + to
-    if not escaped: return '""'
+    if not escaped: return EMPTY_NAME
     return escaped
 
 
@@ -777,7 +781,7 @@ def gettaglist():
     filename = os.path.join(cparser.savedir, 'usertags')
     try:
         lines = sorted(set([z.strip()
-                            for z in open(filename, 'rt').read().split('\n')]))
+                            for z in open(filename, 'rt', encoding='utf-8').read().split('\n')]))
     except (IOError, OSError):
         lines = audioinfo.FIELDS[::]
     return lines
@@ -786,7 +790,7 @@ def gettaglist():
 def settaglist(tags):
     cparser = PuddleConfig()
     filename = os.path.join(cparser.savedir, 'usertags')
-    f = open(filename, 'w')
+    f = open(filename, 'w', encoding='utf-8')
     text = '\n'.join(sorted([z for z in tags if not z.startswith('__')]))
     f.write(text)
     f.close()
@@ -813,7 +817,7 @@ def load_actions():
 
         for fileobj, filename in zip(files, filenames):
             filename = os.path.join(ACTIONDIR, filename.rsplit('/', maxsplit=1)[1])
-            f = open(filename, 'w')
+            f = open(filename, 'w', encoding='utf-8')
             f.write(fileobj.read())
             f.close()
         files = glob(os.path.join(ACTIONDIR, '*.action'))

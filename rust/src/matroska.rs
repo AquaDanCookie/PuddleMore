@@ -734,7 +734,7 @@ impl MatroskaFile {
         encode_element(ATTACHMENTS_ID, &inner)
     }
 
-    fn write_data(&self, data: &[u8]) -> Result<()> {
+    fn write_data(&mut self, data: &[u8]) -> Result<()> {
         let parent = self.path.parent().unwrap_or_else(|| Path::new("."));
         let tmp = parent.join(format!(
             ".puddlemore_tmp_{}_{}",
@@ -748,8 +748,12 @@ impl MatroskaFile {
         if let Ok(metadata) = fs::metadata(&self.path) {
             let _ = fs::set_permissions(&tmp, metadata.permissions());
         }
-        fs::rename(&tmp, &self.path)?;
-        Ok(())
+        // Windows refuses to replace a file that is still mapped.
+        #[cfg(windows)]
+        {
+            self.data = memmap2::MmapMut::map_anon(1)?.make_read_only()?;
+        }
+        crate::metadata::replace_file(&tmp, &self.path)
     }
 }
 

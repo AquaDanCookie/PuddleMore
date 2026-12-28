@@ -10,7 +10,7 @@ from . import version_string, changeset
 from .puddleobjects import OKCancel
 from .translations import translate
 
-desc = translate("About", '''PuddleMore is an audio tag editor for GNU/Linux similar to the Windows program Mp3tag.
+desc = translate("About", '''PuddleMore is an audio tag editor for GNU/Linux and Windows, similar to Mp3tag.
 
 <br /><br />Features include: Batch editing of tags, renaming files using tags, retrieving tags from filenames, using Actions to automate repetitive tasks, importing your music library and loads of other awesome stuff. <br /><br />
 

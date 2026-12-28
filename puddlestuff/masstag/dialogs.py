@@ -13,7 +13,9 @@ from ..constants import RIGHTDOCK
 from ..masstag import (NO_MATCH_OPTIONS, NO_VALID_FOUND, VALID_FOUND, fields_from_text, match_files, masstag,
                        merge_tsp_tracks, split_files, MassTagFlag, MassTagProfile, TagSourceProfile)
 from ..masstag.config import (PROFILEDIR, load_all_mtps, save_mtp)
-from ..puddleobjects import (create_buddy, winsettings, ListButtons, ListBox, OKCancel, PuddleConfig, PuddleThread)
+from ..platforms import WINDOWS, path_component, same_file_name
+from ..puddleobjects import (create_buddy, winsettings, ListButtons, ListBox, OKCancel, PuddleConfig, PuddleThread,
+                             safe_name)
 from ..translations import translate
 
 
@@ -166,9 +168,11 @@ class MassTagEdit(QDialog):
             stem = profile.name.replace('/', '_').replace(os.sep, '_')
             if not stem or stem.startswith('.'):
                 stem = '_' + stem
+            if WINDOWS:
+                stem = path_component(safe_name(stem))
             filename = stem + '.mtp'
             i = 0
-            while filename in filenames:
+            while filename in filenames or any(same_file_name(filename, f) for f in filenames):
                 filename = '%s_%d%s' % (stem, i, '.mtp')
                 i += 1
             filenames[filename] = profile
@@ -182,7 +186,7 @@ class MassTagEdit(QDialog):
                     pass
         for filename, profile in filenames.items():
             save_mtp(profile, os.path.join(dirpath, filename))
-        f = open(os.path.join(dirpath, 'order'), 'w')
+        f = open(os.path.join(dirpath, 'order'), 'w', encoding='utf-8')
         f.write('\n'.join(order))
         f.close()
 

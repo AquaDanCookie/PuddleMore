@@ -69,11 +69,12 @@ mod tests {
     fn reads_and_writes_m3u() {
         let path =
             std::env::temp_dir().join(format!("puddlemore-playlist-{}.m3u", std::process::id()));
-        let tracks = vec![(
-            PathBuf::from("/music/Artist/song.mp3"),
-            65,
-            "Artist - Song".to_string(),
-        )];
+        let song = if cfg!(windows) {
+            r"C:\music\Artist\song.mp3"
+        } else {
+            "/music/Artist/song.mp3"
+        };
+        let tracks = vec![(PathBuf::from(song), 65, "Artist - Song".to_string())];
         let options = PlaylistOptions {
             extended: true,
             relative: false,
@@ -83,7 +84,7 @@ mod tests {
         let text = fs::read_to_string(&path).unwrap();
         assert!(text.starts_with("#EXTM3U\n#EXTINF: 65, Artist - Song\n"));
         let files = read(&path).unwrap();
-        assert_eq!(files, vec![PathBuf::from("/music/Artist/song.mp3")]);
+        assert_eq!(files, vec![PathBuf::from(song)]);
         let _ = fs::remove_file(path);
     }
 }
