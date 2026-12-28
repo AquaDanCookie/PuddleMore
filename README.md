@@ -113,8 +113,8 @@ on `PATH` and an installed icon named `PuddleMore`.
 
 ## Windows notes
 
-- Settings are in `%APPDATA%\PuddleMore`, and actions, plugins and translations
-  in its `data` folder. Error details go to `puddletag.log` there.
+- Settings are in `%APPDATA%\PuddleMore`, and actions and plugins in its `data`
+  folder. Error details go to `puddletag.log` there.
 - Names made from tags leave out `/ \ * ? " | : < >`. A name Windows reserves,
   such as `CON`, gets a leading underscore.
 - Patterns can start with a drive and use `/` or `\` between folders, as in
@@ -124,9 +124,9 @@ on `PATH` and an installed icon named `PuddleMore`.
 - Import Music Library is not in the menu, because the Quod Libet and Rhythmbox
   libraries it reads are Linux programs' files.
 - The System theme follows the Windows app mode while PuddleMore is open.
-- AcoustID lookups need `fpcalc.exe` from
-  [Chromaprint](https://acoustid.org/chromaprint). Put it next to
-  `PuddleMore.exe` or on `PATH`.
+- The AcoustID tag source appears when `fpcalc.exe` from
+  [Chromaprint](https://acoustid.org/chromaprint) is next to `PuddleMore.exe` or
+  on `PATH`.
 
 ## Formats
 

@@ -33,7 +33,13 @@ def isolate():
     settings = os.path.join(root, 'settings')
     for name in ('APPDATA', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME'):
         os.environ[name] = settings
-    from .platforms import config_dirs
+    from .platforms import WINDOWS, config_dirs
+    # The AcoustID tag source only loads when it finds this program.
+    tools = os.path.join(root, 'tools')
+    os.makedirs(tools)
+    fpcalc = os.path.join(tools, 'fpcalc.exe' if WINDOWS else 'fpcalc')
+    os.close(os.open(fpcalc, os.O_CREAT, 0o755))
+    os.environ['PATH'] = tools + os.pathsep + os.environ.get('PATH', '')
     config = config_dirs()[0]
     os.makedirs(config)
     with open(os.path.join(config, 'puddletag.conf'), 'w', encoding='utf-8') as fo:

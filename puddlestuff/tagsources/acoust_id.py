@@ -98,20 +98,15 @@ def convert_for_submit(tags):
     return ret
 
 
-def _find_fpcalc():
-    """Prefer an fpcalc.exe next to PuddleMore.exe over the one on PATH."""
-    fpcalc = os.path.join(os.path.dirname(sys.executable), 'fpcalc.exe')
-    if os.path.isfile(fpcalc):
-        os.environ.setdefault(acoustid.FPCALC_ENVVAR, fpcalc)
-
-
 if WINDOWS:
     acoustid.subprocess = QuietSubprocess()
+    # One next to PuddleMore.exe comes before the one on PATH.
+    _fpcalc = os.path.join(os.path.dirname(sys.executable), 'fpcalc.exe')
+    if os.path.isfile(_fpcalc):
+        os.environ.setdefault(acoustid.FPCALC_ENVVAR, _fpcalc)
 
 
 def fingerprint_file(fn):
-    if WINDOWS:
-        _find_fpcalc()
     return acoustid._fingerprint_file_fpcalc(fn, 120)
 
 
@@ -399,7 +394,7 @@ class AcoustID(object):
         self.__user_key = args[1]
 
 
-if not which('fpcalc'):
+if not which(os.environ.get(acoustid.FPCALC_ENVVAR, 'fpcalc.exe') if WINDOWS else 'fpcalc'):
     raise ImportError("fpcalc not found on system")
 
 info = AcoustID
