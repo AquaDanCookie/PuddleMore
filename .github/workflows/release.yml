@@ -114,28 +114,40 @@ jobs:
           }
           cat "$RUNNER_TEMP/self-test/report.txt"
 
-      - name: Leave the app running
+      - name: Leave the app running (Linux)
+        if: matrix.platform == 'linux'
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/try/$PACKAGE"
-          settings="$RUNNER_TEMP/settings"
-          export APPDATA="$settings" XDG_CONFIG_HOME="$settings" XDG_DATA_HOME="$settings"
-          if [ "$PLATFORM" = windows ]; then
-            ./PuddleMore.exe &
-          else
-            xvfb-run -a ./PuddleMore > "$RUNNER_TEMP/app.log" 2>&1 &
-          fi
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/settings" XDG_DATA_HOME="$RUNNER_TEMP/settings"
+          xvfb-run -a ./PuddleMore > "$RUNNER_TEMP/app.log" 2>&1 &
           pid=$!
           sleep 15
+          cat "$RUNNER_TEMP/app.log"
           kill -0 "$pid"
           kill "$pid"
-          if [ "$PLATFORM" = windows ]; then
-            log="$settings/PuddleMore/puddletag.log"
-          else
-            log="$RUNNER_TEMP/app.log"
-          fi
-          cat "$log"
-          ! grep -E 'Traceback|Error' "$log"
+          if grep -E 'Traceback|Error' "$RUNNER_TEMP/app.log"; then exit 1; fi
+
+      - name: Leave the app running (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:APPDATA = "$env:RUNNER_TEMP\settings"
+          New-Item -ItemType Directory $env:APPDATA | Out-Null
+          # Start-Process gives it no console, as a double-click does.
+          $app = Start-Process -PassThru "$env:RUNNER_TEMP\try\$env:PACKAGE\PuddleMore.exe"
+          Start-Sleep 15
+          $app.Refresh()
+          if ($app.HasExited) { throw "PuddleMore closed with code $($app.ExitCode)" }
+          "Window: $($app.MainWindowTitle)"
+          if ($app.MainWindowTitle -ne 'PuddleMore') { throw 'The main window did not open' }
+          $app.CloseMainWindow() | Out-Null
+          if (-not $app.WaitForExit(15000)) { throw 'The window did not close' }
+          if ($app.ExitCode) { throw "PuddleMore ended with code $($app.ExitCode)" }
+          $log = Get-Content "$env:APPDATA\PuddleMore\puddletag.log"
+          $log
+          if ($log -match 'Traceback|Error') { throw 'The log has errors' }
 
       - name: Upload build
         uses: actions/upload-artifact@v7
